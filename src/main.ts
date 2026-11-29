@@ -44,7 +44,9 @@ const main = async () => {
   let steps: Step[] = [];
   let stepIdx = 0;
   let playing = false;
-  let stepArrivedAt = 0;
+  let advancing = false;
+  let settledFor = 0;
+  let displayedColumns = -1;
   let quiz = false, solved = false, streak = 0;
   const scene: SceneState = { revealA: 0, revealB: 0, zonesShown: 0, focusZone: -1, focusAmt: 0, time: 0, yaw: 0, pitch: 1.05, zoom: 1 };
   let labelEls: { el: HTMLElement; x: number; y: number }[] = [];
@@ -62,7 +64,11 @@ const main = async () => {
     Object.assign(scene, { revealA: 0, revealB: 0, zonesShown: 0, focusZone: -1, focusAmt: 0 });
     solved = false;
     quizInput.value = ''; quizFeedback.textContent = ''; quizFeedback.className = 'quiz-feedback';
-    history.replaceState(null, '', `#${a}x${b}`);
+    const url = new URL(location.href);
+    url.searchParams.set('a', String(a));
+    url.searchParams.set('b', String(b));
+    if (/^#\d+x\d+$/.test(url.hash)) url.hash = '';
+    history.replaceState(null, '', url);
     document.querySelectorAll<HTMLButtonElement>('.presets button').forEach(btn =>
       btn.classList.toggle('active', btn.dataset.p === `${a}x${b}`));
 
@@ -75,20 +81,19 @@ const main = async () => {
       overlay.appendChild(el);
       return { el, x: l.x, y: l.y };
     });
-    // one badge per partial product (bundle × bundle), e.g. "24 · 4×6 tens"
+    // One projected total per place value, including the carry from its neighbour.
     const all = geo.dots.length ? geo.dots : [{ x: 0, y: 0 }];
     const gx = all.reduce((s, d) => s + d.x, 0) / all.length, gy = all.reduce((s, d) => s + d.y, 0) / all.length;
-    badgeEls = geo.clusters.map(k => {
-      // anchor just outside the cluster, pointing away from the middle of the diagram
+    badgeEls = geo.zones.map(k => {
+      // Anchor just outside the zone, pointing away from the middle of the diagram.
       let dx = k.cx - gx, dy = k.cy - gy;
       const dl = Math.hypot(dx, dy);
       if (dl < 0.05) { dx = 0; dy = -1; } else { dx /= dl; dy /= dl; }
-      const r = Math.max(...geo.dots.filter(d => d.zone === k.zone && Math.hypot(d.x - k.cx, d.y - k.cy) < 1.5)
+      const r = Math.max(...geo.dots.filter(d => d.zone === k.zone)
         .map(d => Math.abs((d.x - k.cx) * dx + (d.y - k.cy) * dy)), 0);
       const el = document.createElement('div');
       el.className = 'zone-badge';
       el.style.setProperty('--zc', cssColor(zoneColor(k.zone)));
-      el.innerHTML = `<b>${k.count}</b><span>${k.da}×${k.db} · ${zoneName(k.zone)}</span>`;
       overlay.appendChild(el);
       return { el, z: k.zone, x: k.cx + dx * (r + 0.32), y: k.cy + dy * (r + 0.32) };
     });
@@ -113,7 +118,14 @@ const main = async () => {
     lessonTitle.textContent = s.title;
     lessonText.innerHTML = s.html;
     lessonText.classList.remove('fade'); void lessonText.offsetWidth; lessonText.classList.add('fade');
-    breakdown.innerHTML = renderBreakdown(geo, s.columns, !s.target.showAnswer);
+    displayedColumns = -1;
+    badgeEls.forEach(b => {
+      const c = geo.carries[b.z];
+      const digit = b.z === geo.zones.length - 1 ? c.total : c.digit;
+      b.el.innerHTML = quiz && !solved
+        ? `<b>${c.count}</b><span>${zoneName(b.z)} dots</span>`
+        : `<b>${b.z === geo.zones.length - 1 ? digit : `${c.total} → ${digit}`}</b><span>${zoneName(b.z)}${c.carryOut && b.z < geo.zones.length - 1 ? `, carry ${c.carryOut}` : ''}${c.carryIn ? ` (${c.count} + ${c.carryIn})` : ''}</span>`;
+    });
     progress.querySelectorAll('button').forEach((b, k) => {
       b.classList.toggle('done', k < stepIdx);
       b.classList.toggle('cur', k === stepIdx);
@@ -126,7 +138,8 @@ const main = async () => {
       scene.zonesShown = Math.min(scene.zonesShown, s.target.zonesShown);
     }
     if (s.target.focusZone >= 0) scene.focusZone = s.target.focusZone;
-    stepArrivedAt = -1;
+    settledFor = 0;
+    advancing = true;
     renderEquation();
     if (s.target.showAnswer && stepIdx !== prev) celebrate();
     if (quiz && stepIdx === maxStep() && !solved) {
@@ -137,6 +150,7 @@ const main = async () => {
 
   const setPlaying = (p: boolean) => {
     playing = p;
+    if (!p) advancing = false;
     btnPlay.textContent = p ? '❚❚' : '▶';
     btnPlay.setAttribute('aria-label', p ? 'Pause' : 'Play');
     btnPlay.classList.toggle('on', p);
@@ -245,22 +259,38 @@ const main = async () => {
 
   // camera: drag to orbit, wheel to zoom
   let drag: { x: number; y: number; yaw: number; pitch: number } | null = null;
+  let cameraSnapTimeout = 0;
+  const snapOverlay = () => {
+    clearTimeout(cameraSnapTimeout);
+    overlay.classList.add('orbiting');
+    cameraSnapTimeout = window.setTimeout(() => {
+      if (!drag) overlay.classList.remove('orbiting');
+    }, 250);
+  };
   stageCanvas.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0) return;
     drag = { x: e.clientX, y: e.clientY, yaw: scene.yaw, pitch: scene.pitch };
     stageCanvas.setPointerCapture(e.pointerId);
     document.body.classList.add('dragged');
+    overlay.classList.add('orbiting');
   });
   stageCanvas.addEventListener('pointermove', e => {
     if (!drag) return;
     scene.yaw = drag.yaw - (e.clientX - drag.x) * 0.006;
     scene.pitch = Math.min(Math.max(drag.pitch + (e.clientY - drag.y) * 0.005, 0.35), 1.52);
   });
-  stageCanvas.addEventListener('pointerup', () => { drag = null; });
+  const endDrag = () => { drag = null; overlay.classList.remove('orbiting'); };
+  stageCanvas.addEventListener('pointerup', endDrag);
+  stageCanvas.addEventListener('pointercancel', endDrag);
+  stageCanvas.addEventListener('lostpointercapture', endDrag);
   stageCanvas.addEventListener('wheel', e => {
     e.preventDefault();
+    snapOverlay();
     scene.zoom = Math.min(Math.max(scene.zoom * Math.exp(-e.deltaY * 0.0012), 0.5), 4);
   }, { passive: false });
-  stageCanvas.addEventListener('dblclick', () => { scene.yaw = 0; scene.pitch = 1.05; scene.zoom = 1; });
+  const resetCamera = () => { snapOverlay(); scene.yaw = 0; scene.pitch = 1.05; scene.zoom = 1; };
+  stageCanvas.addEventListener('dblclick', resetCamera);
+  $('btn-home').addEventListener('click', resetCamera);
 
   new ResizeObserver(() => R.resize()).observe(stageCanvas);
 
@@ -271,7 +301,7 @@ const main = async () => {
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
     scene.time = now;
     const s = steps[stepIdx];
-    if (s) {
+    if (s && (playing || advancing)) {
       const t = s.target;
       scene.revealA = approach(scene.revealA, t.revealA, dt / 1.6);
       scene.revealB = approach(scene.revealB, t.revealB, dt / 1.6);
@@ -279,16 +309,23 @@ const main = async () => {
       scene.zonesShown = approach(scene.zonesShown, t.zonesShown, dt / (0.5 + Math.min(zc, 30) * 0.06));
       const fTarget = t.focusZone >= 0 ? 1 : 0;
       scene.focusAmt += (fTarget - scene.focusAmt) * Math.min(dt * 5, 1);
+      if (Math.abs(scene.focusAmt - fTarget) < 0.01) scene.focusAmt = fTarget;
 
-      const settled = scene.revealA === t.revealA && scene.revealB === t.revealB && scene.zonesShown === t.zonesShown;
-      if (settled && stepArrivedAt < 0) stepArrivedAt = now;
-      if (playing && settled && stepArrivedAt >= 0 && now - stepArrivedAt > s.duration * 0.55) {
+      const settled = scene.revealA === t.revealA && scene.revealB === t.revealB && scene.zonesShown === t.zonesShown && scene.focusAmt === fTarget;
+      if (settled) advancing = false;
+      if (playing && settled) settledFor += dt * 1000;
+      if (playing && settled && settledFor > s.duration * 0.55) {
         if (stepIdx < maxStep()) goTo(stepIdx + 1);
         else setPlaying(false);
       }
     }
 
     R.render(scene);
+    const columns = Math.min(s.columns, Math.floor(scene.zonesShown));
+    if (columns !== displayedColumns) {
+      displayedColumns = columns;
+      breakdown.innerHTML = renderBreakdown(geo, columns, quiz && !solved);
+    }
 
     // overlay positions
     labelEls.forEach(l => {
@@ -301,7 +338,7 @@ const main = async () => {
       const p = R.toScreen(b.x, b.y);
       if (p) { b.el.style.left = `${p.x}px`; b.el.style.top = `${p.y}px`; }
       const focusing = scene.focusAmt > 0.5;
-      const visible = scene.zonesShown >= b.z + 0.85 && (focusing ? b.z === scene.focusZone : badgeEls.length <= 4);
+      const visible = scene.zonesShown >= b.z + 1 && b.z === (focusing ? scene.focusZone : geo.zones.length - 1);
       b.el.classList.toggle('show', !!p && visible);
       b.el.classList.toggle('focus', b.z === scene.focusZone && scene.focusAmt > 0.5);
     });
@@ -309,8 +346,10 @@ const main = async () => {
     requestAnimationFrame(frame);
   };
 
+  const params = new URLSearchParams(location.search);
   const fromHash = location.hash.match(/^#(\d+)x(\d+)$/);
-  if (fromHash) setProblem(Number(fromHash[1]), Number(fromHash[2]));
+  if (params.has('a') || params.has('b')) setProblem(Number(params.get('a') ?? 23), Number(params.get('b') ?? 12));
+  else if (fromHash) setProblem(Number(fromHash[1]), Number(fromHash[2]));
   else setProblem(23, 12);
   requestAnimationFrame(frame);
 };
