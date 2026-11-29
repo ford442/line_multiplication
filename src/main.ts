@@ -309,8 +309,9 @@ const main = async () => {
       scene.zonesShown = approach(scene.zonesShown, t.zonesShown, dt / (0.5 + Math.min(zc, 30) * 0.06));
       const fTarget = t.focusZone >= 0 ? 1 : 0;
       scene.focusAmt += (fTarget - scene.focusAmt) * Math.min(dt * 5, 1);
+      if (Math.abs(scene.focusAmt - fTarget) < 0.01) scene.focusAmt = fTarget;
 
-      const settled = scene.revealA === t.revealA && scene.revealB === t.revealB && scene.zonesShown === t.zonesShown;
+      const settled = scene.revealA === t.revealA && scene.revealB === t.revealB && scene.zonesShown === t.zonesShown && scene.focusAmt === fTarget;
       if (settled) advancing = false;
       if (playing && settled) settledFor += dt * 1000;
       if (playing && settled && settledFor > s.duration * 0.55) {

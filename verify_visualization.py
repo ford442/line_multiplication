@@ -56,6 +56,11 @@ def verify_visualization(executable_path=None, force_fallback=False):
         assert page.locator(".zdigit.on").all_text_contents() == ["6", "2", "5"]
         assert "25 → 5" in page.locator(".zone-badge").first.inner_text()
         assert "carry 2" in page.locator(".zone-badge").first.inner_text().lower()
+        page.locator("#lesson-progress button").nth(4).click()
+        page.wait_for_function("document.querySelectorAll('.zone-badge.show.focus').length === 1")
+        assert "22 → 2" in page.locator(".zone-badge.show.focus").inner_text()
+        page.locator("#lesson-progress button").last.click()
+        page.wait_for_function("document.querySelectorAll('.zone-badge.show').length === 1 && !document.querySelector('.zone-badge.focus')")
 
         canvas = page.locator("#canvas")
         label = page.locator(".digit-label").first
