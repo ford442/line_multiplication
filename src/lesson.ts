@@ -90,7 +90,7 @@ export const renderBreakdown = (g: Geometry, columns: number, hideAnswer: boolea
   const carry = cols.map(c => cell(c.zone, c.carryIn ? `+${c.carryIn}` : '', 'zcarry')).join('');
   const digit = cols.map(c => {
     const v = c.zone === Z - 1 ? String(c.total) : String(c.digit);
-    return cell(c.zone, hideAnswer ? '?' : v, 'zdigit');
+    return cell(c.zone, hideAnswer || c.zone >= columns ? '?' : v, 'zdigit');
   }).join('');
   return `<table class="breakdown">
     <tr><th></th>${head}</tr>

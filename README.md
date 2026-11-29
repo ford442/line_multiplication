@@ -5,11 +5,11 @@ An animated, step-by-step lesson for the visual ("Japanese") line multiplication
 ## Features
 
 - **Guided lesson**: lines grow in digit by digit, crossings light up place value by place value, and the answer is revealed at the end. Play/pause, step, or click the progress bar.
-- **Partial-product badges** such as `24 · 4×6 tens` show the distributive property directly on the diagram.
+- **Projected column totals** such as `25 → 5, carry 2` appear next to the dots after each place value is counted.
 - **Column breakdown table**: dots → carry → digit, filled in as the lesson counts.
 - **Quiz mode**: random problems with the answer hidden. A wrong guess points you to the column that's off, and correct answers build a streak.
-- **Presets, random problems, and shareable URLs** (`#47x36`).
-- Drag to tilt, scroll to zoom, double-click to reset. Keyboard: ← → Space R.
+- **Presets, random problems, and shareable URLs** (`?a=25&b=25`, with legacy `#47x36` links still supported).
+- Drag to orbit, scroll to zoom, use Reset view or double-click to return to the framing camera. Keyboard: ← → Space R.
 - Works without WebGPU through a Canvas 2D fallback.
 
 ## Getting Started

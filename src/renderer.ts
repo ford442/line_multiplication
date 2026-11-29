@@ -31,11 +31,11 @@ const cameraFor = (g: Geometry, s: SceneState, aspect: number) => {
   const b = g.bounds;
   const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
   const maxDim = Math.max(b.maxX - b.minX, (b.maxY - b.minY));
-  const fov = (50 * Math.PI) / 180;
+  const fov = (60 * Math.PI) / 180;
   let dist = (maxDim / 2) / Math.tan(fov / 2) * 1.05;
   if (aspect < 1) dist /= Math.max(aspect, 0.45);
   dist = Math.max(dist, 5) / s.zoom;
-  const yaw = s.yaw + Math.sin(s.time * 0.00025) * 0.06; // gentle breathing sway
+  const yaw = s.yaw;
   const pitch = s.pitch;
   const eye = vec3.create(
     cx + Math.sin(yaw) * Math.cos(pitch) * dist,
@@ -54,6 +54,7 @@ struct U {
   p0: vec4<f32>,   // revealA, revealB, zonesShown, time(s)
   p1: vec4<f32>,   // focusZone, focusAmt, focusCx, focusCy
   p2: vec4<f32>,   // focusRadius, focusColor.rgb
+  viewport: vec4<f32>, // CSS width, height, padding
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -94,15 +95,18 @@ struct LOut { @builtin(position) pos: vec4<f32>, @location(0) color: vec3<f32>, 
 @vertex fn vs_lines(@builtin(vertex_index) i: u32, l: LIn) -> LOut {
   let reveal = select(u.p0.x, u.p0.y, l.info.y > 0.5);
   let prog = clamp((reveal * 1.35 - l.info.x) / 0.35, 0.0, 1.0);
-  let dir = l.b - l.a;
-  let len = length(dir);
-  let f = dir / max(len, 1e-4);
-  let n = vec2(-f.y, f.x);
   let q = quad(i);
   let t = (q.x * 0.5 + 0.5);
-  let p = l.a + f * (t * len * prog) + n * (q.y * 0.045);
+  let end = mix(l.a, l.b, prog);
+  let a = u.viewProj * vec4(l.a.x, 0.02 + l.info.y * 0.01, l.a.y, 1.0);
+  let b = u.viewProj * vec4(end.x, 0.02 + l.info.y * 0.01, end.y, 1.0);
+  let delta = (b.xy / max(b.w, 1e-4) - a.xy / max(a.w, 1e-4)) * u.viewport.xy;
+  let f = delta / max(length(delta), 1e-4);
+  let n = vec2(-f.y, f.x);
   var o: LOut;
-  o.pos = u.viewProj * vec4(p.x, 0.02 + l.info.y * 0.01, p.y, 1.0);
+  o.pos = mix(a, b, t);
+  // Convert a CSS-pixel half-width to clip space, preserving perspective depth.
+  o.pos = vec4(o.pos.xy + n * q.y * 2.5 * 2.0 / u.viewport.xy * o.pos.w, o.pos.zw);
   o.color = l.color;
   o.uv = vec2(t, q.y);
   o.dim = 1.0 - 0.45 * u.p1.y;
@@ -128,11 +132,11 @@ struct DOut { @builtin(position) pos: vec4<f32>, @location(0) color: vec3<f32>, 
   let pop = t * (1.0 + 0.6 * sin(t * 3.14159));
   let focused = select(0.0, 1.0, abs(d.info.x - u.p1.x) < 0.5);
   let pulse = 1.0 + focused * u.p1.y * 0.18 * sin(u.p0.w * 5.0 - d.info.y * 6.28);
-  let size = 0.075 * pop * pulse;
+  let size = 3.0 * pop * pulse;
   let q = quad(i);
-  let p = d.c + q * size * 2.6;
   var o: DOut;
-  o.pos = u.viewProj * vec4(p.x, 0.08, p.y, 1.0);
+  o.pos = u.viewProj * vec4(d.c.x, 0.08, d.c.y, 1.0);
+  o.pos = vec4(o.pos.xy + q * size * 2.6 * 2.0 / u.viewport.xy * o.pos.w, o.pos.zw);
   o.color = d.color;
   o.q = q;
   let dim = mix(1.0, select(0.35, 1.0, focused > 0.5), u.p1.y);
@@ -161,7 +165,7 @@ export const createWebGPURenderer = async (canvas: HTMLCanvasElement): Promise<R
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: 'premultiplied' });
 
-  const ubuf = device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const ubuf = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const module = device.createShaderModule({ code: SHADER });
   const depth: GPUDepthStencilState = { format: 'depth24plus', depthCompare: 'less', depthWriteEnabled: false };
   const blend: GPUBlendState = {
@@ -211,7 +215,7 @@ export const createWebGPURenderer = async (canvas: HTMLCanvasElement): Promise<R
   let nLines = 0, nDots = 0;
   let geo: Geometry | null = null;
   let viewProj: Mat4 = mat4.create();
-  const uniforms = new Float32Array(28);
+  const uniforms = new Float32Array(32);
 
   const r: Renderer = {
     kind: 'webgpu',
@@ -250,6 +254,7 @@ export const createWebGPURenderer = async (canvas: HTMLCanvasElement): Promise<R
       uniforms.set([s.revealA, s.revealB, s.zonesShown, s.time / 1000], 16);
       uniforms.set([s.focusZone, fz ? s.focusAmt : 0, fz?.cx ?? 0, fz?.cy ?? 0], 20);
       uniforms.set([fz ? focusRadius(geo, s.focusZone) : 0, fc[0], fc[1], fc[2]], 24);
+      uniforms.set([Math.max(canvas.clientWidth, 1), Math.max(canvas.clientHeight, 1), 0, 0], 28);
       device.queue.writeBuffer(ubuf, 0, uniforms);
 
       const enc = device.createCommandEncoder();
@@ -258,8 +263,19 @@ export const createWebGPURenderer = async (canvas: HTMLCanvasElement): Promise<R
         depthStencilAttachment: { view: depthTex.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
       });
       pass.setPipeline(ground); pass.setBindGroup(0, groundBG); pass.draw(6);
-      if (nLines && lineBuf) { pass.setPipeline(linesP); pass.setBindGroup(0, linesBG); pass.setVertexBuffer(0, lineBuf); pass.draw(6, nLines); }
-      if (nDots && dotBuf) { pass.setPipeline(dotsP); pass.setBindGroup(0, dotsBG); pass.setVertexBuffer(0, dotBuf); pass.draw(6, nDots); }
+      if (nLines && lineBuf) {
+        pass.setPipeline(linesP); pass.setBindGroup(0, linesBG); pass.setVertexBuffer(0, lineBuf);
+        const firstB = geo.lines.findIndex(l => l.set === 1);
+        const aCount = firstB < 0 ? nLines : firstB;
+        const shownA = geo.lines.slice(0, aCount).filter(l => l.order < s.revealA * 1.35).length;
+        const shownB = geo.lines.slice(aCount).filter(l => l.order < s.revealB * 1.35).length;
+        if (shownA) pass.draw(6, shownA);
+        if (shownB) pass.draw(6, shownB, 0, aCount);
+      }
+      if (nDots && dotBuf) {
+        const shown = geo.dots.filter(d => d.zone + d.order * 0.8 < s.zonesShown).length;
+        if (shown) { pass.setPipeline(dotsP); pass.setBindGroup(0, dotsBG); pass.setVertexBuffer(0, dotBuf); pass.draw(6, shown); }
+      }
       pass.end();
       device.queue.submit([enc.finish()]);
     },
@@ -276,15 +292,10 @@ export const createWebGPURenderer = async (canvas: HTMLCanvasElement): Promise<R
 export const createCanvas2DRenderer = (canvas: HTMLCanvasElement): Renderer => {
   const ctx = canvas.getContext('2d')!;
   let geo: Geometry | null = null;
-  let scale = 1, ox = 0, oy = 0, dpr = 1;
-  const fit = (s: SceneState) => {
-    if (!geo) return;
-    const b = geo.bounds;
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    scale = Math.min(w / (b.maxX - b.minX), h / (b.maxY - b.minY)) * s.zoom * 0.95;
-    ox = w / 2 - ((b.minX + b.maxX) / 2) * scale;
-    oy = h / 2 - ((b.minY + b.maxY) / 2) * scale;
-  };
+  let dpr = 1;
+  let viewProj: Mat4 = mat4.create();
+  const toScreen = (x: number, y: number) =>
+    project(vec3.create(x, 0, y), viewProj, canvas.clientWidth, canvas.clientHeight);
   return {
     kind: 'canvas2d',
     resize() {
@@ -295,35 +306,42 @@ export const createCanvas2DRenderer = (canvas: HTMLCanvasElement): Renderer => {
     setGeometry(g) { geo = g; },
     render(s) {
       if (!geo) return;
-      fit(s);
       const w = canvas.clientWidth, h = canvas.clientHeight;
+      viewProj = cameraFor(geo, s, Math.max(w, 1) / Math.max(h, 1));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const grd = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
       grd.addColorStop(0, '#13151d'); grd.addColorStop(1, '#050507');
       ctx.fillStyle = grd; ctx.fillRect(0, 0, w, h);
-      const X = (x: number) => ox + x * scale, Y = (y: number) => oy + y * scale;
-
       const fz = geo.zones[s.focusZone];
       if (fz && s.focusAmt > 0) {
-        const r = focusRadius(geo, s.focusZone) * scale;
+        const r = focusRadius(geo, s.focusZone);
         const c = zoneColor(s.focusZone);
         ctx.fillStyle = cssColor(c, 0.12 * s.focusAmt);
         ctx.strokeStyle = cssColor(c, 0.7 * s.focusAmt);
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(X(fz.cx), Y(fz.cy), r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        for (let i = 0; i <= 48; i++) {
+          const angle = i / 48 * Math.PI * 2;
+          const p = toScreen(fz.cx + Math.cos(angle) * r, fz.cy + Math.sin(angle) * r);
+          if (p) { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
       }
 
       ctx.lineCap = 'round';
-      ctx.lineWidth = Math.max(2, scale * 0.07);
+      ctx.lineWidth = 3;
       ctx.globalAlpha = 1 - 0.45 * s.focusAmt;
       geo.lines.forEach(l => {
         const rev = l.set === 0 ? s.revealA : s.revealB;
         const p = Math.min(Math.max((rev * 1.35 - l.order) / 0.35, 0), 1);
         if (p <= 0) return;
+        const a = toScreen(l.x1, l.y1);
+        const b = toScreen(l.x1 + (l.x2 - l.x1) * p, l.y1 + (l.y2 - l.y1) * p);
+        if (!a || !b) return;
         ctx.strokeStyle = cssColor(l.set === 0 ? COLOR_A : COLOR_B);
         ctx.beginPath();
-        ctx.moveTo(X(l.x1), Y(l.y1));
-        ctx.lineTo(X(l.x1 + (l.x2 - l.x1) * p), Y(l.y1 + (l.y2 - l.y1) * p));
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
         ctx.stroke();
       });
       ctx.globalAlpha = 1;
@@ -332,17 +350,19 @@ export const createCanvas2DRenderer = (canvas: HTMLCanvasElement): Renderer => {
         const f = s.zonesShown - d.zone;
         const t = Math.min(Math.max((f - d.order * 0.8) / 0.18, 0), 1);
         if (t <= 0) return;
+        const p = toScreen(d.x, d.y);
+        if (!p) return;
         const focused = d.zone === s.focusZone;
         const pulse = 1 + (focused ? s.focusAmt * 0.18 * Math.sin(s.time / 200 - d.order * 6.28) : 0);
-        const rad = Math.max(3, scale * 0.08) * t * (1 + 0.6 * Math.sin(t * Math.PI)) * pulse;
+        const rad = 3 * t * (1 + 0.6 * Math.sin(t * Math.PI)) * pulse;
         const dim = focused || s.focusAmt === 0 ? 1 : 1 - 0.65 * s.focusAmt;
         const c = zoneColor(d.zone);
         ctx.shadowColor = cssColor(c, 0.9 * dim); ctx.shadowBlur = rad * 2.5;
         ctx.fillStyle = cssColor(c, dim);
-        ctx.beginPath(); ctx.arc(X(d.x), Y(d.y), rad, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill();
       });
       ctx.shadowBlur = 0;
     },
-    toScreen(x, y) { return { x: ox + x * scale, y: oy + y * scale }; },
+    toScreen,
   };
 };
