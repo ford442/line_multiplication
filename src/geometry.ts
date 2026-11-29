@@ -49,6 +49,7 @@ export type CarryStep = {
 
 export type Geometry = {
   a: number; b: number; product: number;
+  answer: number; digitsWritten: number[];
   digitsA: number[]; digitsB: number[];
   lines: Line[]; dots: Dot[]; labels: Label[];
   zones: ZoneInfo[];          // indexed by zone (power), ones first
@@ -178,9 +179,14 @@ export const buildGeometry = (a: number, b: number): Geometry => {
   });
   if (minX === Infinity) { minX = -5; maxX = 5; minY = -5; maxY = 5; }
 
+  const carries = computeCarries(zones.map(z => z.count));
+  const highestCarry = carries[carries.length - 1].carryOut;
+  const answerText = `${highestCarry || ''}${carries.map(c => c.digit).reverse().join('')}`.replace(/^0+(?=\d)/, '');
+  const digitsWritten = answerText.split('').map(Number);
+
   return {
     a, b, product: a * b, digitsA, digitsB, lines, dots, labels, zones, clusters,
-    carries: computeCarries(zones.map(z => z.count)),
+    carries, answer: Number(answerText), digitsWritten,
     bounds: { minX: minX - 1.5, maxX: maxX + 1.5, minY: minY - 1.5, maxY: maxY + 1.5 },
   };
 };

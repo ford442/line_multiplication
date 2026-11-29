@@ -48,6 +48,7 @@ const main = async () => {
   let settledFor = 0;
   let displayedColumns = -1;
   let quiz = false, solved = false, streak = 0;
+  let debounce = 0;
   const scene: SceneState = { revealA: 0, revealB: 0, zonesShown: 0, focusZone: -1, focusAmt: 0, time: 0, yaw: 0, pitch: 1.05, zoom: 1 };
   let labelEls: { el: HTMLElement; x: number; y: number }[] = [];
   let badgeEls: { el: HTMLElement; z: number; x: number; y: number }[] = [];
@@ -55,6 +56,7 @@ const main = async () => {
   const maxStep = () => (quiz && !solved ? steps.length - 2 : steps.length - 1);
 
   const setProblem = (a: number, b: number, opts: { autoplay?: boolean } = {}) => {
+    clearTimeout(debounce);
     a = Math.min(Math.max(Math.floor(a) || 1, 1), 9999);
     b = Math.min(Math.max(Math.floor(b) || 1, 1), 9999);
     inputA.value = String(a); inputB.value = String(b);
@@ -108,7 +110,8 @@ const main = async () => {
     equation.innerHTML =
       `<span style="color:${cssColor(COLOR_A)}">${geo.a}</span><span class="op">×</span>` +
       `<span style="color:${cssColor(COLOR_B)}">${geo.b}</span><span class="op">=</span>` +
-      `<span class="ans ${showAns ? 'shown' : ''}">${showAns ? geo.product.toLocaleString() : '?'}</span>`;
+      `<span class="ans ${showAns ? 'shown' : ''}">${showAns ? geo.answer.toLocaleString() : '?'}</span>` +
+      (showAns ? `<span class="answer-check">JS check: ${geo.product.toLocaleString()}</span>` : '');
   };
 
   const goTo = (i: number) => {
@@ -193,15 +196,15 @@ const main = async () => {
     if (solved) { const [a, b] = randomProblem(); setProblem(a, b, { autoplay: false }); quizInput.focus(); return; }
     const guess = Number(quizInput.value);
     if (!quizInput.value) return;
-    if (guess === geo.product) {
+    if (guess === geo.answer) {
       solved = true; streak++;
-      quizFeedback.textContent = `✅ Correct! ${geo.a} × ${geo.b} = ${geo.product}. Press Check for the next one.`;
+      quizFeedback.textContent = `✅ Correct! ${geo.a} × ${geo.b} = ${geo.answer}. Press Check for the next one.`;
       quizFeedback.className = 'quiz-feedback good';
       goTo(steps.length - 1);
     } else {
       streak = 0;
       // Find the first column the guess gets wrong (from the right) to give a useful hint.
-      const want = String(geo.product).split('').reverse();
+      const want = String(geo.answer).split('').reverse();
       const got = String(Math.abs(guess)).split('').reverse();
       const bad = want.findIndex((d, k) => got[k] !== d);
       const z = Math.min(bad < 0 ? 0 : bad, geo.zones.length - 1);
@@ -217,12 +220,12 @@ const main = async () => {
   });
 
   // ---------------------------------------------------------------- inputs
-  let debounce = 0;
   const fromInputs = () => {
     clearTimeout(debounce);
     debounce = window.setTimeout(() => {
+      if (!inputA.value || !inputB.value || !Number.isFinite(inputA.valueAsNumber) || !Number.isFinite(inputB.valueAsNumber)) return;
       if (quiz) setQuiz(false);
-      setProblem(Number(inputA.value), Number(inputB.value));
+      setProblem(inputA.valueAsNumber, inputB.valueAsNumber);
     }, 350);
   };
   inputA.addEventListener('input', fromInputs);
