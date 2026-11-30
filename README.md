@@ -1,66 +1,69 @@
-# Line Multiplication
+# Japanese Multiplication Visualizer
 
-An animated, step-by-step lesson for the visual ("Japanese") line multiplication method, rendered in 3D with WebGPU (with a 2D canvas fallback for browsers without WebGPU).
+An interactive lesson in stick multiplication: digit bundles cross to form dots,
+which are grouped by place value and counted with carries. The 3D view uses
+WebGPU when available and falls back to Canvas 2D.
 
-## Features
+Enter numbers from 1 to 9999, choose a preset (try 12 × 3), or generate a
+problem. Play or step through the drawing and column breakdown, or try quiz
+mode. Drag to orbit, scroll to zoom, and use Reset view or double-click to
+reframe. The arrow keys, Space, and R control the lesson. Problems can be
+shared using `?a=25&b=25`; older `#47x36` links also work.
 
-- **Guided lesson**: lines grow in digit by digit, crossings light up place value by place value, and the answer is revealed at the end. Play/pause, step, or click the progress bar.
-- **Projected column totals** such as `25 → 5, carry 2` appear next to the dots after each place value is counted.
-- **Column breakdown table**: dots → carry → digit, filled in as the lesson counts.
-- **Quiz mode**: random problems with the answer hidden. A wrong guess points you to the column that's off, and correct answers build a streak.
-- **Presets, random problems, and shareable URLs** (`?a=25&b=25`, with legacy `#47x36` links still supported).
-- Drag to orbit, scroll to zoom, use Reset view or double-click to return to the framing camera. Keyboard: ← → Space R.
-- Works without WebGPU through a Canvas 2D fallback.
+## Getting started
 
-## Getting Started
+Use Node.js `^20.19.0 || >=22.12.0` and npm, plus a modern browser. WebGPU
+support is optional.
 
-### Prerequisites
-
-- A modern browser with WebGPU support (Chrome, Edge, etc.).
-- Node.js 22.12 or later (22.x or 24.x LTS)
-- npm or yarn
-
-### Installation
-
-1. Clone the repository:
-```bash
-git clone <repository-url>
-cd <repository-directory>
-```
-
-2. Install dependencies:
-```bash
-npm install
-```
-
-### Development
-
-Start the development server with hot reload:
-
-```bash
+```sh
+npm ci
 npm run dev
 ```
 
-Run the geometry and arithmetic tests without a browser:
+Other commands:
 
-```bash
-npm test
-```
+- `npm test` runs the geometry and arithmetic tests.
+- `npm run typecheck` checks TypeScript without emitting files.
+- `npm run build` typechecks and bundles into `dist/`; it is not a linter.
+- `npm run preview` serves the production build locally.
 
-## Project Structure
+The production build uses `/line-multiplication/` as its base path, matching the
+static host's deployment subdirectory. `deploy.py` is an optional SFTP upload
+helper for `dist/` and requires Python and Paramiko; review its configuration
+before use. The optional `verify_setup.py` and `verify_visualization.py`
+scripts use Python Playwright and a running Vite development server.
 
-```
+## Project structure
+
+```text
 .
+├── .gitignore
+├── AGENTS.md              # Contributor guidance and architecture
+├── README.md
+├── deploy.py              # Optional SFTP deployment helper
+├── index.html             # Page and module entry point
+├── package-lock.json
+├── package.json           # npm scripts and dependencies
+├── plan.md                # Current status and future work
 ├── src/
-│   ├── main.ts          # Main application logic and WebGPU rendering
-│   └── style.css        # Application styling
-├── index.html           # HTML entry point
-├── package.json         # npm configuration and scripts
-└── tsconfig.json        # TypeScript configuration
+│   ├── controls.ts        # Number inputs and equation readout
+│   ├── geometry.test.ts   # Geometry, arithmetic and lesson tests
+│   ├── geometry.ts        # Pure digit bundles, intersections and carries
+│   ├── gpu.ts             # WebGPU setup, pipelines and animation scheduling
+│   ├── labels.ts          # Digit and place-value overlay projection
+│   ├── lesson.ts          # Lesson steps and column breakdown
+│   ├── main.ts            # Application, lesson and camera wiring
+│   ├── math.ts            # Camera matrix and projection math
+│   ├── renderer.ts        # Shared renderer interface, camera and Canvas fallback
+│   ├── shaders.wgsl       # WebGPU rasterization shaders
+│   └── style.css
+├── tsconfig.json
+├── verification.png       # Existing verification image
+├── verification_svg.png   # Existing verification artifact
+├── verify_setup.py        # Optional basic browser check
+├── verify_visualization.py # Optional visualization checks
+└── vite.config.ts         # Production base path
 ```
 
-## Technologies Used
-
-- **TypeScript**: Strongly-typed JavaScript.
-- **Vite**: Frontend build tool.
-- **WebGPU**: High-performance graphics API.
+A modular-arithmetic circle visualization is planned as a separate future view,
+not a replacement for the stick diagram.
