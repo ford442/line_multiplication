@@ -17,7 +17,7 @@ An animated, step-by-step lesson for the visual ("Japanese") line multiplication
 ### Prerequisites
 
 - A modern browser with WebGPU support (Chrome, Edge, etc.).
-- Node.js (version 14 or higher)
+- Node.js 22.12 or later (22.x or 24.x LTS)
 - npm or yarn
 
 ### Installation
@@ -39,6 +39,12 @@ Start the development server with hot reload:
 
 ```bash
 npm run dev
+```
+
+Run the geometry and arithmetic tests without a browser:
+
+```bash
+npm test
 ```
 
 ## Project Structure

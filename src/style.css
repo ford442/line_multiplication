@@ -137,6 +137,7 @@ details.panel p { color: #c9cddc; font-size: .9rem; line-height: 1.55; margin: .
 .equation .op { color: var(--muted); font-weight: 500; }
 .equation .ans { color: var(--muted); min-width: 1ch; }
 .equation .ans.shown { color: #fff; background: linear-gradient(90deg, #ffd27a, #ff8a65); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.equation .answer-check { color: var(--muted); font: 500 .75rem 'Inter', sans-serif; white-space: nowrap; }
 .equation.boom { animation: boom .7s cubic-bezier(.3,1.6,.5,1); }
 @keyframes boom { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
 .renderer-tag { position: absolute; right: 1rem; top: .2rem; font-size: .7rem; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }

@@ -71,7 +71,7 @@ export const buildSteps = (g: Geometry): Step[] => {
 
   steps.push({
     title: 'The answer',
-    html: `Read the digits left to right: <b class="answer-inline">${g.a} × ${g.b} = ${g.product.toLocaleString()}</b>`,
+    html: `Read the digits left to right: <b class="answer-inline">${g.a} × ${g.b} = ${g.answer.toLocaleString()}</b> (JavaScript check: ${g.product.toLocaleString()}).`,
     target: { revealA: 1, revealB: 1, zonesShown: Z, focusZone: -1, showAnswer: true },
     duration: 4000, columns: Z,
   });
