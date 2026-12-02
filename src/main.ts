@@ -1,7 +1,10 @@
 import './style.css';
-import { buildGeometry, Geometry, zoneColor, zoneName, cssColor, ZONE_COLORS, COLOR_A, COLOR_B } from './geometry';
+import { buildGeometry, Geometry, zoneColor, zoneName, cssColor, ZONE_COLORS } from './geometry';
 import { buildSteps, renderBreakdown, Step } from './lesson';
-import { createWebGPURenderer, createCanvas2DRenderer, Renderer, SceneState } from './renderer';
+import { createCanvas2DRenderer, Renderer, SceneState } from './renderer';
+import { createWebGPURenderer, startRenderLoop } from './gpu';
+import { createLabels } from './labels';
+import { createNumberControls } from './controls';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -48,18 +51,19 @@ const main = async () => {
   let settledFor = 0;
   let displayedColumns = -1;
   let quiz = false, solved = false, streak = 0;
-  let debounce = 0;
   const scene: SceneState = { revealA: 0, revealB: 0, zonesShown: 0, focusZone: -1, focusAmt: 0, time: 0, yaw: 0, pitch: 1.05, zoom: 1 };
-  let labelEls: { el: HTMLElement; x: number; y: number }[] = [];
-  let badgeEls: { el: HTMLElement; z: number; x: number; y: number }[] = [];
+  const labels = createLabels(overlay, R);
+  const controls = createNumberControls(inputA, inputB, equation, (a, b) => {
+    if (quiz) setQuiz(false);
+    setProblem(a, b);
+  });
 
   const maxStep = () => (quiz && !solved ? steps.length - 2 : steps.length - 1);
 
   const setProblem = (a: number, b: number, opts: { autoplay?: boolean } = {}) => {
-    clearTimeout(debounce);
     a = Math.min(Math.max(Math.floor(a) || 1, 1), 9999);
     b = Math.min(Math.max(Math.floor(b) || 1, 1), 9999);
-    inputA.value = String(a); inputB.value = String(b);
+    controls.setValues(a, b);
     geo = buildGeometry(a, b);
     steps = buildSteps(geo);
     R.setGeometry(geo);
@@ -74,44 +78,11 @@ const main = async () => {
     document.querySelectorAll<HTMLButtonElement>('.presets button').forEach(btn =>
       btn.classList.toggle('active', btn.dataset.p === `${a}x${b}`));
 
-    // overlay labels (digits at the end of each bundle) + zone count badges
-    overlay.innerHTML = '';
-    labelEls = geo.labels.map(l => {
-      const el = document.createElement('div');
-      el.className = `digit-label ${l.type === 'A' ? 'la' : 'lb'}`;
-      el.textContent = l.text;
-      overlay.appendChild(el);
-      return { el, x: l.x, y: l.y };
-    });
-    // One projected total per place value, including the carry from its neighbour.
-    const all = geo.dots.length ? geo.dots : [{ x: 0, y: 0 }];
-    const gx = all.reduce((s, d) => s + d.x, 0) / all.length, gy = all.reduce((s, d) => s + d.y, 0) / all.length;
-    badgeEls = geo.zones.map(k => {
-      // Anchor just outside the zone, pointing away from the middle of the diagram.
-      let dx = k.cx - gx, dy = k.cy - gy;
-      const dl = Math.hypot(dx, dy);
-      if (dl < 0.05) { dx = 0; dy = -1; } else { dx /= dl; dy /= dl; }
-      const r = Math.max(...geo.dots.filter(d => d.zone === k.zone)
-        .map(d => Math.abs((d.x - k.cx) * dx + (d.y - k.cy) * dy)), 0);
-      const el = document.createElement('div');
-      el.className = 'zone-badge';
-      el.style.setProperty('--zc', cssColor(zoneColor(k.zone)));
-      overlay.appendChild(el);
-      return { el, z: k.zone, x: k.cx + dx * (r + 0.32), y: k.cy + dy * (r + 0.32) };
-    });
+    labels.setGeometry(geo);
 
     progress.innerHTML = steps.map((_, i) => `<button data-i="${i}" aria-label="Go to step ${i + 1}"></button>`).join('');
     goTo(0);
     setPlaying(opts.autoplay ?? true);
-  };
-
-  const renderEquation = () => {
-    const showAns = steps[stepIdx]?.target.showAnswer;
-    equation.innerHTML =
-      `<span style="color:${cssColor(COLOR_A)}">${geo.a}</span><span class="op">×</span>` +
-      `<span style="color:${cssColor(COLOR_B)}">${geo.b}</span><span class="op">=</span>` +
-      `<span class="ans ${showAns ? 'shown' : ''}">${showAns ? geo.answer.toLocaleString() : '?'}</span>` +
-      (showAns ? `<span class="answer-check">JS check: ${geo.product.toLocaleString()}</span>` : '');
   };
 
   const goTo = (i: number) => {
@@ -122,13 +93,7 @@ const main = async () => {
     lessonText.innerHTML = s.html;
     lessonText.classList.remove('fade'); void lessonText.offsetWidth; lessonText.classList.add('fade');
     displayedColumns = -1;
-    badgeEls.forEach(b => {
-      const c = geo.carries[b.z];
-      const digit = b.z === geo.zones.length - 1 ? c.total : c.digit;
-      b.el.innerHTML = quiz && !solved
-        ? `<b>${c.count}</b><span>${zoneName(b.z)} dots</span>`
-        : `<b>${b.z === geo.zones.length - 1 ? digit : `${c.total} → ${digit}`}</b><span>${zoneName(b.z)}${c.carryOut && b.z < geo.zones.length - 1 ? `, carry ${c.carryOut}` : ''}${c.carryIn ? ` (${c.count} + ${c.carryIn})` : ''}</span>`;
-    });
+    labels.updateText(geo, quiz && !solved);
     progress.querySelectorAll('button').forEach((b, k) => {
       b.classList.toggle('done', k < stepIdx);
       b.classList.toggle('cur', k === stepIdx);
@@ -143,7 +108,7 @@ const main = async () => {
     if (s.target.focusZone >= 0) scene.focusZone = s.target.focusZone;
     settledFor = 0;
     advancing = true;
-    renderEquation();
+    controls.renderEquation(geo, !!steps[stepIdx]?.target.showAnswer);
     if (s.target.showAnswer && stepIdx !== prev) celebrate();
     if (quiz && stepIdx === maxStep() && !solved) {
       quizFeedback.textContent = 'All columns counted — what is the answer?';
@@ -220,16 +185,6 @@ const main = async () => {
   });
 
   // ---------------------------------------------------------------- inputs
-  const fromInputs = () => {
-    clearTimeout(debounce);
-    debounce = window.setTimeout(() => {
-      if (!inputA.value || !inputB.value || !Number.isFinite(inputA.valueAsNumber) || !Number.isFinite(inputB.valueAsNumber)) return;
-      if (quiz) setQuiz(false);
-      setProblem(inputA.valueAsNumber, inputB.valueAsNumber);
-    }, 350);
-  };
-  inputA.addEventListener('input', fromInputs);
-  inputB.addEventListener('input', fromInputs);
   document.querySelectorAll<HTMLButtonElement>('.presets button').forEach(b =>
     b.addEventListener('click', () => {
       if (quiz) setQuiz(false);
@@ -330,23 +285,7 @@ const main = async () => {
       breakdown.innerHTML = renderBreakdown(geo, columns, quiz && !solved);
     }
 
-    // overlay positions
-    labelEls.forEach(l => {
-      const p = R.toScreen(l.x, l.y);
-      const lineShown = l.el.classList.contains('la') ? scene.revealA : scene.revealB;
-      if (p) { l.el.style.left = `${p.x}px`; l.el.style.top = `${p.y}px`; }
-      l.el.classList.toggle('show', !!p && lineShown > 0.05);
-    });
-    badgeEls.forEach(b => {
-      const p = R.toScreen(b.x, b.y);
-      if (p) { b.el.style.left = `${p.x}px`; b.el.style.top = `${p.y}px`; }
-      const focusing = scene.focusAmt > 0.5;
-      const visible = scene.zonesShown >= b.z + 1 && b.z === (focusing ? scene.focusZone : geo.zones.length - 1);
-      b.el.classList.toggle('show', !!p && visible);
-      b.el.classList.toggle('focus', b.z === scene.focusZone && scene.focusAmt > 0.5);
-    });
-
-    requestAnimationFrame(frame);
+    labels.project(geo, scene);
   };
 
   const params = new URLSearchParams(location.search);
@@ -354,7 +293,7 @@ const main = async () => {
   if (params.has('a') || params.has('b')) setProblem(Number(params.get('a') ?? 23), Number(params.get('b') ?? 12));
   else if (fromHash) setProblem(Number(fromHash[1]), Number(fromHash[2]));
   else setProblem(23, 12);
-  requestAnimationFrame(frame);
+  startRenderLoop(frame);
 };
 
-document.addEventListener('DOMContentLoaded', main);
+main();

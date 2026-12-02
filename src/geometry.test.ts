@@ -18,6 +18,15 @@ describe('line multiplication geometry', () => {
     expect(g.product).toBe(answer);
   });
 
+  it('builds the 12 × 3 diagram from its digit bundles', () => {
+    const g = buildGeometry(12, 3);
+    expect(g.lines.filter(l => l.set === 0).map(l => l.power)).toEqual([1, 0, 0]);
+    expect(g.lines.filter(l => l.set === 1).map(l => l.power)).toEqual([0, 0, 0]);
+    expect(g.labels.map(l => [l.type, l.text])).toEqual([['A', '1'], ['A', '2'], ['B', '3']]);
+    expect(g.dots).toHaveLength(9);
+    expect(g.zones.map(z => z.count)).toEqual([6, 3]);
+  });
+
   it('explains each carry in 25 × 25', () => {
     const g = buildGeometry(25, 25);
     expect(g.carries.map(({ count, carryIn, total, digit, carryOut }) =>

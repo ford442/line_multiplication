@@ -1,37 +1,33 @@
-# AGENTS.md
+# Contributor guidance
 
-## Project Context
-**Line Multiplication** is a mathematical visualization tool that renders modular arithmetic on a circle (Cardioid/Limacon patterns).
-* **Current State:** HTML5 Canvas (CPU-bound rendering).
-* **Target State:** **WebGPU** (GPU-bound rendering).
-* **Goal:** Render 10,000+ lines smoothly by calculating geometry in the Vertex Shader.
+## Project
 
-## Key Directives
+The app is a 3D stick-multiplication lesson: crossing digit bundles produce
+intersection dots grouped by place value. WebGPU renders thick line and dot
+quads; Canvas 2D is the fallback. Preserve the lesson, controls and both
+rendering paths. A times-table circle is a planned second view, not a rewrite.
 
-### 1. WebGPU Architecture
-* **Topology:** Use `line-list` primitive topology.
-* **Buffers:** Do **not** calculate line coordinates on the CPU.
-    * Create a single `vertex_index` buffer (or use `@builtin(vertex_index)`).
-    * Pass the "Total Points" and "Multiplier" as **Uniforms**.
-* **Shaders:** Use WGSL.
-    * **Vertex Shader:** Calculate the unit circle positions `(cos θ, sin θ)` dynamically based on the index.
-    * **Fragment Shader:** Handle coloring (potentially based on line length or index).
+## Language boundary
 
-### 2. Implementation Rules
-* **No "Thick" Lines (v1):** WebGPU `line-list` is always 1px wide on most implementations. Accept this limitation for v1 to maximize performance.
-* **Coordinate System:** Use a normalized device coordinate (NDC) system `[-1, 1]` but maintain aspect ratio in the shader (pass `aspectRatio` uniform).
-* **Performance:** The loop must be non-blocking. Use `requestAnimationFrame`.
+- Use TypeScript for the page, controls, camera, geometry kernel and WebGPU
+  browser API orchestration. There is no application JavaScript to migrate.
+- Use WGSL for rasterization in `src/shaders.wgsl`, imported with Vite `?raw`.
+  Keep the uniform layout aligned with the TypeScript buffer, including dot
+  size and padding.
+- Do not add C++ or WASM. Four-digit inputs yield at most 36 lines per number
+  and 36 × 36 intersections; this kernel is trivial in TypeScript compared
+  with drawing. Reconsider only if profiling shows the CPU kernel dominates;
+  prefer WGSL compute then, avoiding transfers back to JavaScript.
+- Python is only for optional deployment and Playwright tooling, not the viewer.
 
-## Directory Structure
-* **`/src`**:
-    * `main.ts`: WebGPU initialization and render loop.
-    * `shaders.wgsl`: The shader code (keep it in a separate file or template literal).
-    * `controls.ts`: UI logic for changing the Multiplier.
+## Layout and commands
 
-## Available Tools
-* **Build:** `npm run dev` (Vite)
-* **Lint:** `npm run build` (TSC)
-
-## Common Pitfalls
-1.  **Padding:** WebGPU Uniform buffers require 16-byte alignment. Ensure your `Uniforms` struct in WGSL matches the `Float32Array` padding in TypeScript.
-2.  **Device Lost:** Always check if `navigator.gpu` exists before initializing.
+- `src/main.ts` wires application state, lesson playback and camera controls.
+- `src/gpu.ts` owns WebGPU setup, pipelines, depth texture and frame scheduling;
+  `src/renderer.ts` owns shared camera logic and the Canvas fallback.
+- `src/geometry.ts` is DOM- and GPU-independent; `src/lesson.ts` builds the
+  lesson; `src/labels.ts` projects overlays; `src/controls.ts` handles number
+  inputs and the equation. `src/math.ts` supplies projection math.
+- `npm run dev` starts Vite, `npm test` runs Vitest, `npm run typecheck` checks
+  TypeScript, and `npm run build` typechecks and bundles (not linting).
+- `vite.config.ts` sets the production base to `/line-multiplication/`.
