@@ -1,42 +1,23 @@
-from playwright.sync_api import sync_playwright
-import time
+from playwright.sync_api import expect, sync_playwright
+
 
 def verify(page):
-    page.on("console", lambda msg: print(f"Console: {msg.text}"))
-    page.on("pageerror", lambda exc: print(f"Page Error: {exc}"))
+    page.add_init_script("Object.defineProperty(navigator, 'gpu', { value: undefined });")
+    page.goto("http://localhost:5173")
 
-    try:
-        page.goto("http://localhost:5173")
-        page.wait_for_load_state("networkidle")
+    expect(page.locator(".sidebar")).to_be_visible()
+    expect(page.locator("#num-a")).to_be_visible()
+    expect(page.locator("#num-b")).to_be_visible()
+    expect(page.locator("#renderer-tag")).to_have_text("2D mode")
+    canvas = page.locator("#canvas")
+    expect(canvas).to_be_visible()
+    assert canvas.evaluate("el => !!el.getContext('2d')")
 
-        # Check Title
-        title = page.title()
-        print(f"Page title: {title}")
-
-        # Check Sidebar elements
-        if page.locator(".sidebar").is_visible():
-            print("Sidebar is visible")
-        else:
-            print("Sidebar is NOT visible")
-
-        # Check Inputs
-        slider_a = page.locator("#num-a")
-        if slider_a.is_visible():
-            print("Slider A is visible")
-
-        # Take screenshot
-        page.screenshot(path="verification.png")
-
-    except Exception as e:
-        print(f"Error during verification: {e}")
 
 if __name__ == "__main__":
     with sync_playwright() as p:
-        # Try to launch with args that might help WebGPU (often unavailable though)
-        browser = p.chromium.launch(
-            headless=True,
-            args=["--enable-unsafe-webgpu"]
-        )
-        page = browser.new_page()
-        verify(page)
-        browser.close()
+        browser = p.chromium.launch(headless=True)
+        try:
+            verify(browser.new_page())
+        finally:
+            browser.close()

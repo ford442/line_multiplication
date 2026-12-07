@@ -29,9 +29,17 @@ Other commands:
 
 The production build uses `/line-multiplication/` as its base path, matching the
 static host's deployment subdirectory. `deploy.py` is an optional SFTP upload
-helper for `dist/` and requires Python and Paramiko; review its configuration
-before use. The optional `verify_setup.py` and `verify_visualization.py`
+helper for `dist/` and requires Python and Paramiko. Review its configuration
+and set `DEPLOY_SSH_PASSWORD` in the environment before running it; never
+commit the password. The previously exposed server password must be rotated
+on the server and the old password revoked.
+The optional `verify_setup.py` and `verify_visualization.py`
 scripts use Python Playwright and a running Vite development server.
+Install Playwright and its Chromium browser separately (`pip install playwright`
+and `playwright install chromium`), start `npm run dev`, then run
+`python verify_setup.py` for an asserting Canvas fallback smoke test. The
+visualization script writes screenshots to the system temporary directory;
+screenshots alone do not verify rendering correctness.
 
 ## Project structure
 
@@ -58,9 +66,7 @@ scripts use Python Playwright and a running Vite development server.
 │   ├── shaders.wgsl       # WebGPU rasterization shaders
 │   └── style.css
 ├── tsconfig.json
-├── verification.png       # Existing verification image
-├── verification_svg.png   # Existing verification artifact
-├── verify_setup.py        # Optional basic browser check
+├── verify_setup.py        # Optional browser smoke test
 ├── verify_visualization.py # Optional visualization checks
 └── vite.config.ts         # Production base path
 ```
