@@ -67,7 +67,7 @@ struct LOut { @builtin(position) pos: vec4<f32>, @location(0) color: vec3<f32>, 
   let a = (1.0 - smoothstep(0.55, 1.0, e)) * in.dim;
   let core = 1.0 - smoothstep(0.0, 0.5, e);
   let c = in.color * (0.75 + core * 0.5);
-  return vec4(c * a, a);
+  return vec4(c, a);   // straight alpha; the pipeline blends with src-alpha
 }
 
 // ---- dots: glowing discs that pop in, zone by zone
@@ -98,7 +98,8 @@ struct DOut { @builtin(position) pos: vec4<f32>, @location(0) color: vec3<f32>, 
   let disc = 1.0 - smoothstep(0.85, 1.0, r);
   let glow = exp(-r * r * 0.9) * 0.55;
   let hi = (1.0 - smoothstep(0.0, 0.45, length(in.q * 2.6 + vec2(0.3, 0.3)))) * 0.6;
-  let c = in.color * (disc + glow) + vec3(hi * disc);
-  let a = clamp(disc + glow, 0.0, 1.0) * in.k.x;
-  return vec4(c * in.k.x, a);
+  let cover = clamp(disc + glow, 0.0, 1.0);
+  // straight alpha: un-premultiply by coverage so src-alpha blending reproduces color * (disc + glow)
+  let c = (in.color * (disc + glow) + vec3(hi * disc)) / max(cover, 1e-4);
+  return vec4(c, cover * in.k.x);
 }

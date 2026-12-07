@@ -9,19 +9,37 @@ import { createNumberControls } from './controls';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const main = async () => {
-  const canvas = $<HTMLCanvasElement>('canvas');
-  let renderer: Renderer | null = null;
-  try { renderer = await createWebGPURenderer(canvas); } catch (e) { console.warn('WebGPU init failed', e); }
-  if (!renderer) {
+  let stageCanvas = $<HTMLCanvasElement>('canvas');
+  const rendererTag = $('renderer-tag');
+  let current: Renderer | null = null;
+  // Stable handle for the labels and frame loop; the backing renderer can be swapped underneath it.
+  let currentGeo: Geometry | null = null;
+  const R: Renderer = {
+    get kind() { return current?.kind ?? 'canvas2d'; },
+    setGeometry: g => { currentGeo = g; current?.setGeometry(g); },
+    render: s => current?.render(s),
+    toScreen: (x, y) => current?.toScreen(x, y) ?? null,
+    resize: () => current?.resize(),
+  };
+  const tagRenderer = () => { rendererTag.textContent = R.kind === 'webgpu' ? 'WebGPU · 3D' : '2D mode'; };
+  let bindCanvas: (el: HTMLCanvasElement) => void = () => {};
+  const resizeObserver = new ResizeObserver(() => R.resize());
+
+  const useCanvas2D = () => {
     // A canvas that has had getContext('webgpu') called can't switch to 2d — swap it out.
-    const fresh = canvas.cloneNode() as HTMLCanvasElement;
-    canvas.replaceWith(fresh);
-    renderer = createCanvas2DRenderer(fresh);
-    renderer.resize();
-  }
-  const R = renderer;
-  const stageCanvas = $<HTMLCanvasElement>('canvas');
-  $('renderer-tag').textContent = R.kind === 'webgpu' ? 'WebGPU · 3D' : '2D mode';
+    const fresh = stageCanvas.cloneNode() as HTMLCanvasElement;
+    stageCanvas.replaceWith(fresh);
+    stageCanvas = fresh;
+    current = createCanvas2DRenderer(fresh);
+    if (currentGeo) current.setGeometry(currentGeo);
+    bindCanvas(fresh);
+    current.resize();
+    tagRenderer();
+  };
+
+  try { current = await createWebGPURenderer(stageCanvas, useCanvas2D); } catch (e) { console.warn('WebGPU init failed', e); }
+  if (!current) useCanvas2D();
+  tagRenderer();
 
   const inputA = $<HTMLInputElement>('num-a');
   const inputB = $<HTMLInputElement>('num-b');
@@ -225,32 +243,49 @@ const main = async () => {
       if (!drag) overlay.classList.remove('orbiting');
     }, 250);
   };
-  stageCanvas.addEventListener('pointerdown', e => {
-    if (!e.isPrimary || e.button !== 0) return;
-    drag = { x: e.clientX, y: e.clientY, yaw: scene.yaw, pitch: scene.pitch };
-    stageCanvas.setPointerCapture(e.pointerId);
-    document.body.classList.add('dragged');
-    overlay.classList.add('orbiting');
-  });
-  stageCanvas.addEventListener('pointermove', e => {
-    if (!drag) return;
-    scene.yaw = drag.yaw - (e.clientX - drag.x) * 0.006;
-    scene.pitch = Math.min(Math.max(drag.pitch + (e.clientY - drag.y) * 0.005, 0.35), 1.52);
-  });
-  const endDrag = () => { drag = null; overlay.classList.remove('orbiting'); };
-  stageCanvas.addEventListener('pointerup', endDrag);
-  stageCanvas.addEventListener('pointercancel', endDrag);
-  stageCanvas.addEventListener('lostpointercapture', endDrag);
-  stageCanvas.addEventListener('wheel', e => {
-    e.preventDefault();
-    snapOverlay();
-    scene.zoom = Math.min(Math.max(scene.zoom * Math.exp(-e.deltaY * 0.0012), 0.5), 4);
-  }, { passive: false });
+  let unbindCanvas: AbortController | null = null;
+  bindCanvas = el => {
+    unbindCanvas?.abort();
+    unbindCanvas = new AbortController();
+    const { signal } = unbindCanvas;
+    drag = null;
+    resizeObserver.disconnect();
+    resizeObserver.observe(el);
+    el.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      drag = { x: e.clientX, y: e.clientY, yaw: scene.yaw, pitch: scene.pitch };
+      el.setPointerCapture(e.pointerId);
+      document.body.classList.add('dragged');
+      overlay.classList.add('orbiting');
+    }, { signal });
+    el.addEventListener('pointermove', e => {
+      if (!drag) return;
+      scene.yaw = drag.yaw - (e.clientX - drag.x) * 0.006;
+      scene.pitch = Math.min(Math.max(drag.pitch + (e.clientY - drag.y) * 0.005, 0.35), 1.52);
+    }, { signal });
+    const endDrag = () => { drag = null; overlay.classList.remove('orbiting'); };
+    el.addEventListener('pointerup', endDrag, { signal });
+    el.addEventListener('pointercancel', endDrag, { signal });
+    el.addEventListener('lostpointercapture', endDrag, { signal });
+    el.addEventListener('wheel', e => {
+      e.preventDefault();
+      snapOverlay();
+      scene.zoom = Math.min(Math.max(scene.zoom * Math.exp(-e.deltaY * 0.0012), 0.5), 4);
+    }, { passive: false, signal });
+    el.addEventListener('dblclick', resetCamera, { signal });
+  };
   const resetCamera = () => { snapOverlay(); scene.yaw = 0; scene.pitch = 1.05; scene.zoom = 1; };
-  stageCanvas.addEventListener('dblclick', resetCamera);
   $('btn-home').addEventListener('click', resetCamera);
 
-  new ResizeObserver(() => R.resize()).observe(stageCanvas);
+  bindCanvas(stageCanvas);
+  R.resize();
+
+  // Moving the window between displays (or browser zoom) changes devicePixelRatio without resizing the box.
+  const watchDevicePixelRatio = () => {
+    const mq = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    mq.addEventListener('change', () => { R.resize(); watchDevicePixelRatio(); }, { once: true });
+  };
+  watchDevicePixelRatio();
 
   // ---------------------------------------------------------------- loop
   const approach = (v: number, t: number, step: number) => (v < t ? Math.min(v + step, t) : Math.max(v - step, t));

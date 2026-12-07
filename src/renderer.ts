@@ -47,7 +47,12 @@ export const cameraFor = (g: Geometry, s: SceneState, aspect: number) => {
   return mat4.multiply(proj, view);
 };
 
-// ---------------------------------------------------------------- WebGPU
+/** Canvas backing-store size in device pixels (DPR capped at 2); 0 when the canvas has no layout box. */
+export const backingSize = (canvas: HTMLCanvasElement) => {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  return { width: Math.floor(canvas.clientWidth * dpr), height: Math.floor(canvas.clientHeight * dpr) };
+};
+
 // ---------------------------------------------------------------- Canvas 2D fallback
 export const createCanvas2DRenderer = (canvas: HTMLCanvasElement): Renderer => {
   const ctx = canvas.getContext('2d')!;
