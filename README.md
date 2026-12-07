@@ -29,8 +29,11 @@ Other commands:
 
 The production build uses `/line-multiplication/` as its base path, matching the
 static host's deployment subdirectory. `deploy.py` is an optional SFTP upload
-helper for `dist/` and requires Python and Paramiko; review its configuration
-before use. The optional `verify_setup.py` and `verify_visualization.py`
+helper for `dist/` and requires Python and Paramiko. Review its configuration
+and set `DEPLOY_SSH_PASSWORD` in the environment before running it; never
+commit the password. The previously exposed server password must be rotated
+on the server and the old password revoked.
+The optional `verify_setup.py` and `verify_visualization.py`
 scripts use Python Playwright and a running Vite development server.
 
 ## Project structure

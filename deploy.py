@@ -1,6 +1,5 @@
 import os
-import paramiko
-import getpass
+import sys
 
 # --- Server Configuration ---
 # Replace these with your server's details.
@@ -42,7 +41,13 @@ def main():
     """
     Main function to connect to the server and start the upload process.
     """
-    password = 'GoogleBez12!' # getpass.getpass(f"Enter password for {USERNAME}@{HOSTNAME}: ")
+    password = os.environ.get("DEPLOY_SSH_PASSWORD")
+    if not password:
+        sys.exit("Error: DEPLOY_SSH_PASSWORD must be set before deploying.")
+    if not os.path.exists(LOCAL_DIRECTORY):
+        sys.exit(f"Error: Local directory '{LOCAL_DIRECTORY}' not found. Did you run 'npm run build' first?")
+
+    import paramiko
 
     transport = None
     sftp = None
@@ -73,7 +78,4 @@ def main():
         print("Connection closed.")
 
 if __name__ == "__main__":
-    if not os.path.exists(LOCAL_DIRECTORY):
-        print(f"Error: Local directory '{LOCAL_DIRECTORY}' not found. Did you run 'npm run build' first?")
-    else:
-        main()
+    main()
