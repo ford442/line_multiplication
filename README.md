@@ -1,14 +1,30 @@
 # Japanese Multiplication Visualizer
 
 An interactive lesson in stick multiplication: digit bundles cross to form dots,
-which are grouped by place value and counted with carries. The 3D view uses
-WebGPU when available and falls back to Canvas 2D.
+which are grouped by place value and counted with carries. A second view, the
+times-table circle, joins point `i` to point `i × m` (mod N) on a circle and
+traces cardioids and their relatives. Both views use WebGPU when available and
+fall back to Canvas 2D.
 
 Enter numbers from 1 to 9999, choose a preset (try 12 × 3), or generate a
 problem. Play or step through the drawing and column breakdown, or try quiz
 mode. Drag to orbit, scroll to zoom, and use Reset view or double-click to
 reframe. The arrow keys, Space, and R control the lesson. Problems can be
 shared using `?a=25&b=25`; older `#47x36` links also work.
+
+Switch to **Times-table circle** at the top of the sidebar. Drag the
+multiplier (fractions are allowed, so the curve morphs smoothly), set 2 to
+10,000 points, pick a preset, or press Animate to sweep the multiplier up and
+down. Share a setup with `?view=circle&m=51&n=2000`. Both views share one
+canvas and one WebGPU device, so switching does not rebuild anything.
+
+In the circle view WebGPU draws every point and colour in the vertex shader
+from `vertex_index` and a single 16-byte uniform, as one `line-list` draw, so
+10,000 points is one 20,000-vertex draw call with nothing uploaded per frame
+but that uniform. Lines are one pixel wide by design. The Canvas 2D fallback
+draws the same picture but only redraws when something changes, and at very
+high point counts it is slower and dimmer than WebGPU (a 2D canvas rasterises
+every chord, and 8-bit blending rounds very faint lines away).
 
 ## Getting started
 
@@ -22,7 +38,7 @@ npm run dev
 
 Other commands:
 
-- `npm test` runs the geometry and arithmetic tests.
+- `npm test` runs the geometry, arithmetic and times-table tests.
 - `npm run typecheck` checks TypeScript without emitting files.
 - `npm run build` typechecks and bundles into `dist/`; it is not a linter.
 - `npm run preview` serves the production build locally.
@@ -40,6 +56,14 @@ and `playwright install chromium`), start `npm run dev`, then run
 `python verify_setup.py` for an asserting Canvas fallback smoke test. The
 visualization script writes screenshots to the system temporary directory;
 screenshots alone do not verify rendering correctness.
+`python verify_circle.py` checks the times-table circle against the real page:
+one WebGPU device across view switches, the 16-byte uniform, one draw of
+`pointCount * 2` vertices, `aspect` on resize, device-loss recovery in both views
+(by crashing the GPU process) and the Canvas 2D fallback. It skips the WebGPU
+group when the browser cannot create a device, and honours `BASE_URL` and
+`CHROMIUM_PATH`. In a software-only container use its Vulkan/SwiftShader flags:
+`--use-angle=swiftshader` can create a device but not a canvas swapchain, so the
+device is lost on the first frame.
 
 ## Project structure
 
@@ -54,22 +78,22 @@ screenshots alone do not verify rendering correctness.
 ├── package.json           # npm scripts and dependencies
 ├── plan.md                # Current status and future work
 ├── src/
-│   ├── controls.ts        # Number inputs and equation readout
+│   ├── circle.test.ts     # Times-table mapping, colour and slider tests
+│   ├── circle.ts          # Pure times-table maths mirrored by the circle shader
+│   ├── controls.ts        # Number inputs, equation readout and circle panel
 │   ├── geometry.test.ts   # Geometry, arithmetic and lesson tests
 │   ├── geometry.ts        # Pure digit bundles, intersections and carries
 │   ├── gpu.ts             # WebGPU setup, pipelines and animation scheduling
 │   ├── labels.ts          # Digit and place-value overlay projection
 │   ├── lesson.ts          # Lesson steps and column breakdown
-│   ├── main.ts            # Application, lesson and camera wiring
+│   ├── main.ts            # Application, view switch, lesson, circle and camera wiring
 │   ├── math.ts            # Camera matrix and projection math
 │   ├── renderer.ts        # Shared renderer interface, camera and Canvas fallback
-│   ├── shaders.wgsl       # WebGPU rasterization shaders
+│   ├── shaders.wgsl       # WebGPU shaders: sticks, dots, ground and circle
 │   └── style.css
 ├── tsconfig.json
+├── verify_circle.py       # Optional times-table circle checks (WebGPU and fallback)
 ├── verify_setup.py        # Optional browser smoke test
 ├── verify_visualization.py # Optional visualization checks
 └── vite.config.ts         # Production base path
 ```
-
-A modular-arithmetic circle visualization is planned as a separate future view,
-not a replacement for the stick diagram.

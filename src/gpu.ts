@@ -2,10 +2,18 @@ import shader from './shaders.wgsl?raw';
 import { mat4, vec3, project, Mat4 } from './math';
 import { Geometry, zoneColor, COLOR_A, COLOR_B } from './geometry';
 import { backingSize, cameraFor, focusRadius, Renderer } from './renderer';
+import { clampMultiplier, clampPointCount } from './circle';
 
 const DEPTH_FORMAT: GPUTextureFormat = 'depth24plus';
 const MAX_RECOVERY_ATTEMPTS = 3;
 const LINE_FLOATS = 10, DOT_FLOATS = 7;
+const CLEAR = { r: 0.02, g: 0.02, b: 0.03, a: 1 };
+
+// The circle's whole per-frame input, laid out as struct C in shaders.wgsl: f32 multiplier, u32 pointCount,
+// f32 aspect, f32 phase (16 bytes). One buffer, two views, so the u32 field is written as an integer.
+const CIRCLE_BYTES = 16;
+const circleBytes = new ArrayBuffer(CIRCLE_BYTES);
+const circleF32 = new Float32Array(circleBytes), circleU32 = new Uint32Array(circleBytes);
 
 /** A vertex buffer that only ever grows; contents are replaced with queue.writeBuffer. */
 type GrowBuffer = { buffer: GPUBuffer; capacity: number };
@@ -18,6 +26,10 @@ type Gpu = {
   ground: GPURenderPipeline; groundBG: GPUBindGroup;
   lines: GPURenderPipeline; linesBG: GPUBindGroup;
   dots: GPURenderPipeline; dotsBG: GPUBindGroup;
+  /** Times-table circle: line-list pipeline, no vertex buffer; the 16-byte uniform is its only input. */
+  circle: GPURenderPipeline; circleBG: GPUBindGroup; cbuf: GPUBuffer;
+  /** Last values written to `cbuf` (multiplier, pointCount, aspect, phase); NaN forces the first write. */
+  circleKey: Float64Array;
   depthTex: GPUTexture | null;
   lineBuf: GrowBuffer | null;
   dotBuf: GrowBuffer | null;
@@ -103,6 +115,22 @@ const setupGpu = async (canvas: HTMLCanvasElement): Promise<Gpu | null> => {
     fragment: { module, entryPoint: 'fs_dots', targets: [{ format, blend }] },
     depthStencil: depth,
   });
+  // Circle: thin 1px segments straight from vertex_index, so there is nothing to expand into quads and no
+  // vertex buffer to rebuild. Additive blending lets overlapping chords build up the envelope glow.
+  const additive: GPUBlendState = {
+    color: { srcFactor: 'src-alpha', dstFactor: 'one', operation: 'add' },
+    alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' },
+  };
+  const circle = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module, entryPoint: 'vs_circle' },
+    fragment: { module, entryPoint: 'fs_circle', targets: [{ format, blend: additive }] },
+    primitive: { topology: 'line-list' },
+  });
+  const cbuf = device.createBuffer({ size: CIRCLE_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const circleBG = device.createBindGroup({
+    layout: circle.getBindGroupLayout(0), entries: [{ binding: 1, resource: { buffer: cbuf } }],
+  });
   const bg = (p: GPURenderPipeline) => device.createBindGroup({
     layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }],
   });
@@ -112,6 +140,7 @@ const setupGpu = async (canvas: HTMLCanvasElement): Promise<Gpu | null> => {
 
   return {
     device, context, ubuf, ground, groundBG, lines, linesBG, dots, dotsBG,
+    circle, circleBG, cbuf, circleKey: new Float64Array(4).fill(NaN),
     depthTex: null, lineBuf: null, dotBuf: null,
   };
 };
@@ -148,6 +177,21 @@ export const createWebGPURenderer = async (
     g.depthTex = g.device.createTexture({
       size: [canvas.width, canvas.height], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT,
     });
+  };
+
+  /** Re-sync the backing store if the layout box or devicePixelRatio changed since the last resize(). */
+  const syncBacking = () => {
+    const want = backingSize(canvas);
+    if (canvas.width !== want.width || canvas.height !== want.height) r.resize();
+  };
+
+  /** CPU side of the circle: write the uniform only when a value actually changed (slider, resize, phase). */
+  const writeCircleUniform = (g: Gpu, multiplier: number, n: number, aspect: number, phase: number) => {
+    const k = g.circleKey;
+    if (k[0] === multiplier && k[1] === n && k[2] === aspect && k[3] === phase) return;
+    circleF32[0] = multiplier; circleU32[1] = n; circleF32[2] = aspect; circleF32[3] = phase;
+    g.device.queue.writeBuffer(g.cbuf, 0, circleBytes);
+    k[0] = multiplier; k[1] = n; k[2] = aspect; k[3] = phase;
   };
 
   const upload = (g: Gpu) => {
@@ -188,8 +232,7 @@ export const createWebGPURenderer = async (
       viewProj = cameraFor(geo, s, w / h); // keep label projection live even while the device is being rebuilt
       const g = gpu;
       if (!g) return; // device lost; recovery is in flight
-      const want = backingSize(canvas);
-      if (canvas.width !== want.width || canvas.height !== want.height) r.resize();
+      syncBacking();
       ensureDepth(g);
 
       const fz = geo.zones[s.focusZone];
@@ -203,7 +246,7 @@ export const createWebGPURenderer = async (
 
       const enc = g.device.createCommandEncoder();
       const pass = enc.beginRenderPass({
-        colorAttachments: [{ view: g.context.getCurrentTexture().createView(), clearValue: { r: 0.02, g: 0.02, b: 0.03, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+        colorAttachments: [{ view: g.context.getCurrentTexture().createView(), clearValue: CLEAR, loadOp: 'clear', storeOp: 'store' }],
         depthStencilAttachment: { view: g.depthTex!.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
       });
       pass.setPipeline(g.ground); pass.setBindGroup(0, g.groundBG); pass.draw(6);
@@ -220,6 +263,25 @@ export const createWebGPURenderer = async (
         const shown = geo.dots.filter(d => d.zone + d.order * 0.8 < s.zonesShown).length;
         if (shown) { pass.setPipeline(g.dots); pass.setBindGroup(0, g.dotsBG); pass.setVertexBuffer(0, g.dotBuf.buffer); pass.draw(6, shown); }
       }
+      pass.end();
+      g.device.queue.submit([enc.finish()]);
+    },
+    renderCircle(c) {
+      const g = gpu;
+      if (!g) return; // device lost; recovery is in flight
+      if (!canvas.clientWidth || !canvas.clientHeight) return; // nothing to draw into
+      syncBacking();
+      if (!canvas.width || !canvas.height) return;
+      const n = clampPointCount(c.pointCount);
+      // aspect comes from the backing store the pass actually draws into, so it follows every resize.
+      writeCircleUniform(g, clampMultiplier(c.multiplier), n, canvas.width / canvas.height, c.phase);
+
+      const enc = g.device.createCommandEncoder();
+      const pass = enc.beginRenderPass({
+        colorAttachments: [{ view: g.context.getCurrentTexture().createView(), clearValue: CLEAR, loadOp: 'clear', storeOp: 'store' }],
+      });
+      pass.setPipeline(g.circle); pass.setBindGroup(0, g.circleBG);
+      pass.draw(n * 2); // two vertices per segment; positions and colours all come from vertex_index
       pass.end();
       g.device.queue.submit([enc.finish()]);
     },

@@ -103,3 +103,58 @@ struct DOut { @builtin(position) pos: vec4<f32>, @location(0) color: vec3<f32>, 
   let c = (in.color * (disc + glow) + vec3(hi * disc)) / max(cover, 1e-4);
   return vec4(c, cover * in.k.x);
 }
+
+// ---- times-table circle: 1px line-list, no vertex buffer, no CPU positions.
+// Vertex 2i is the start of segment i (point i); vertex 2i+1 is its end, point (i * multiplier) mod pointCount.
+// Constants marked "mirrored" are duplicated in src/circle.ts for the Canvas 2D fallback.
+struct C {
+  multiplier: f32,
+  pointCount: u32,
+  aspect: f32,   // canvas width / height
+  phase: f32,    // colour rotation, in turns
+};
+// Its own binding, so the circle pipeline's auto layout holds just this one 16-byte resource.
+@group(0) @binding(1) var<uniform> circle: C;
+
+const TAU: f32 = 6.283185307179586;
+const CIRCLE_MARGIN: f32 = 0.92;  // mirrored
+const HUE_BASE: f32 = 0.5;        // mirrored
+const HUE_SPAN: f32 = 0.58;       // mirrored
+const ALPHA_REF: f32 = 200.0;     // mirrored
+const ALPHA_POW: f32 = 0.85;      // mirrored
+const ALPHA_MIN: f32 = 0.02;      // mirrored
+
+fn hue(h: f32) -> vec3<f32> {
+  return clamp(abs(fract(vec3(h) + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, vec3(0.0), vec3(1.0));
+}
+
+struct COut { @builtin(position) pos: vec4<f32>, @location(0) color: vec4<f32> };
+@vertex fn vs_circle(@builtin(vertex_index) v: u32) -> COut {
+  let n = circle.pointCount;
+  let i = v / 2u;
+  // (i * multiplier) mod n. The integer part of the multiplier stays in exact u32 arithmetic so integral
+  // multipliers land exactly on a point; only the fractional part is floating point.
+  let whole = floor(circle.multiplier);
+  let exact = (i * u32(whole)) % n;
+  let far = fract((f32(exact) + (circle.multiplier - whole) * f32(i)) / f32(n));
+  let near = f32(i) / f32(n);
+  let turns = select(near, far, (v & 1u) == 1u);
+
+  // NDC position (cos θ, sin θ), shrunk along the longer canvas axis so the circle stays round.
+  let fit = vec2(min(1.0, 1.0 / circle.aspect), min(1.0, circle.aspect));
+  let a = turns * TAU;
+
+  // Colour from segment length (chord / diameter), identical at both ends of the segment.
+  let chord = sin(0.5 * TAU * abs(far - near));
+  let rgb = mix(vec3(1.0), hue(HUE_BASE + HUE_SPAN * chord + circle.phase), 0.8);  // toward white by 0.2. Mirrored.
+  // Thin the lines as the point count grows so total ink, and so brightness, stays roughly constant.
+  let alpha = clamp(pow(f32(n) / ALPHA_REF, -ALPHA_POW), ALPHA_MIN, 1.0);
+
+  var o: COut;
+  o.pos = vec4(vec2(cos(a), sin(a)) * fit * CIRCLE_MARGIN, 0.0, 1.0);
+  o.color = vec4(rgb, alpha);
+  return o;
+}
+@fragment fn fs_circle(in: COut) -> @location(0) vec4<f32> {
+  return in.color;   // straight alpha; the pipeline blends additively
+}
