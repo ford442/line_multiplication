@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" />
   </head>
-  <body>
+  <body data-view="sticks">
     <aside class="sidebar" aria-label="Controls and explanation">
       <header class="brand">
         <div class="brand-mark" aria-hidden="true">
@@ -23,7 +23,12 @@
         </div>
       </header>
 
-      <section class="panel try">
+      <div class="mode-switch" role="group" aria-label="Choose a view">
+        <button id="view-sticks" class="mode" aria-pressed="true">✖ Stick multiplication</button>
+        <button id="view-circle" class="mode" aria-pressed="false">◎ Times-table circle</button>
+      </div>
+
+      <section class="panel try sticks-only">
         <div class="inputs">
           <label class="num num-a">
             <span>First number</span>
@@ -48,13 +53,13 @@
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel sticks-only">
         <h2>Add up the columns</h2>
         <div id="breakdown" aria-live="polite"></div>
         <p class="muted small">Each colour is a place-value dot count, not necessarily a finished digit. From the right, add the carry; for 10 or more, write the ones digit and carry the rest.</p>
       </section>
 
-      <details class="panel" open>
+      <details class="panel sticks-only" open>
         <summary><h2>How it works</h2></summary>
         <ol class="howto">
           <li><span class="n">1</span><div><b class="ca">First number</b> — each digit becomes a bundle of parallel lines. <em>23 → 2 lines, gap, 3 lines.</em></div></li>
@@ -64,32 +69,68 @@
         </ol>
       </details>
 
-      <details class="panel">
+      <details class="panel sticks-only">
         <summary><h2>Why does it work?</h2></summary>
         <p>It's the <b>distributive property</b>, drawn. For 23 × 12:</p>
         <div class="formula">(20 + 3) × (10 + 2)<br/>= 200 + 40 + 30 + 6<br/>= <span class="z2">2 hundreds</span> + <span class="z1">7 tens</span> + <span class="z0">6 ones</span> = 276</div>
         <p>When 2 lines cross 3 lines you get 2 × 3 = 6 crossings. Every bundle-meets-bundle region is one of those partial products, and its place value is the sum of the two digits' places.</p>
       </details>
 
-      <section class="panel">
+      <section class="panel sticks-only">
         <h2>Dot colours = place value</h2>
         <div class="legend" id="legend"></div>
       </section>
 
-      <p class="trivia"><b>Did you know?</b> Despite the nickname, this isn't how Japanese schools teach multiplication — it's a visual trick that went viral online, related to the "Chinese stick method".</p>
+      <section class="panel circle-only" id="circle-controls" aria-labelledby="circle-heading">
+        <h2 id="circle-heading">Times-table circle</h2>
+        <div class="slider slider-a">
+          <label for="circle-m-num">Multiplier</label>
+          <div class="slider-row">
+            <input type="range" id="circle-m" min="2" max="100" step="0.01" value="2" aria-label="Multiplier slider" />
+            <input type="number" id="circle-m-num" min="2" max="100" step="0.01" value="2" inputmode="decimal" />
+          </div>
+        </div>
+        <div class="slider slider-b">
+          <label for="circle-n-num">Points</label>
+          <div class="slider-row">
+            <input type="range" id="circle-n" min="0" max="1000" step="1" value="0" aria-label="Number of points slider" />
+            <input type="number" id="circle-n-num" min="2" max="10000" step="1" value="200" inputmode="numeric" />
+          </div>
+        </div>
+        <div class="presets" role="group" aria-label="Example multipliers">
+          <button data-m="2" title="One cusp">×2 cardioid</button>
+          <button data-m="3" title="Two cusps">×3 nephroid</button>
+          <button data-m="10">×10</button>
+          <button data-m="51">×51</button>
+        </div>
+        <div class="actions circle-actions">
+          <button id="circle-animate" class="btn accent" aria-pressed="false">▶ Animate</button>
+          <label class="speed">Speed<input type="range" id="circle-speed" min="0.05" max="4" step="0.05" value="0.5" aria-label="Animation speed" /></label>
+        </div>
+      </section>
+
+      <section class="panel circle-only">
+        <h2>How it works</h2>
+        <p class="circle-text">Put <b>N</b> points around a circle and join each point <b>i</b> to point <b>i × m</b>, wrapping around after N (that is <em>mod N</em>). Every chord is a straight line, yet together they trace a smooth curve.</p>
+        <p class="circle-text">With <b>m = 2</b> the curve is a cardioid; <b>m = 3</b> gives a nephroid. For a whole number <b>m</b> the curve has <b>m − 1</b> cusps. Drag the multiplier between whole numbers and every endpoint slides smoothly from one pattern to the next.</p>
+        <p class="muted small">Lines are one pixel wide on purpose, so 10,000 chords stay a single draw call.</p>
+      </section>
+
+      <p class="trivia sticks-only"><b>Did you know?</b> Despite the nickname, this isn't how Japanese schools teach multiplication — it's a visual trick that went viral online, related to the "Chinese stick method".</p>
     </aside>
 
     <main class="stage">
       <canvas id="canvas" aria-label="Animated line multiplication diagram"></canvas>
-      <div id="overlay" aria-hidden="true"></div>
-      <button id="btn-home" class="btn camera-home" title="Return to the framing camera">Reset view</button>
+      <div id="overlay" class="sticks-only" aria-hidden="true"></div>
+      <button id="btn-home" class="btn camera-home sticks-only" title="Return to the framing camera">Reset view</button>
 
       <div class="hud">
-        <div class="equation" id="equation" aria-live="polite"></div>
+        <div class="equation sticks-only" id="equation" aria-live="polite"></div>
+        <div class="equation circle-only" id="circle-readout"></div>
         <div class="renderer-tag" id="renderer-tag"></div>
       </div>
 
-      <div class="quiz-card" id="quiz-card" hidden>
+      <div class="quiz-card sticks-only" id="quiz-card" hidden>
         <p id="quiz-prompt">What's the answer?</p>
         <form id="quiz-form">
           <input id="quiz-input" type="number" inputmode="numeric" placeholder="Your answer" autocomplete="off" />
@@ -99,9 +140,9 @@
         <p class="quiz-score">Streak: <b id="quiz-streak">0</b></p>
       </div>
 
-      <div class="celebrate" id="celebrate" aria-hidden="true"></div>
+      <div class="celebrate sticks-only" id="celebrate" aria-hidden="true"></div>
 
-      <section class="lesson" aria-label="Lesson">
+      <section class="lesson sticks-only" aria-label="Lesson">
         <div class="lesson-progress" id="lesson-progress"></div>
         <div class="lesson-body">
           <h3 id="lesson-title"></h3>
@@ -114,7 +155,7 @@
           <button id="btn-restart" class="icon" aria-label="Restart" title="Restart (R)">↺</button>
         </div>
       </section>
-      <p class="drag-hint">Drag to orbit · scroll to zoom</p>
+      <p class="drag-hint sticks-only">Drag to orbit · scroll to zoom</p>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

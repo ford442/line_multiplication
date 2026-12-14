@@ -4,7 +4,12 @@ import { buildSteps, renderBreakdown, Step } from './lesson';
 import { createCanvas2DRenderer, Renderer, SceneState } from './renderer';
 import { createWebGPURenderer, startRenderLoop } from './gpu';
 import { createLabels } from './labels';
-import { createNumberControls } from './controls';
+import { createCircleControls, createNumberControls } from './controls';
+import {
+  CircleState, DEFAULT_MULTIPLIER, DEFAULT_POINTS, MAX_MULTIPLIER, MIN_MULTIPLIER, clampMultiplier, clampPointCount,
+} from './circle';
+
+type View = 'sticks' | 'circle';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -12,16 +17,20 @@ const main = async () => {
   let stageCanvas = $<HTMLCanvasElement>('canvas');
   const rendererTag = $('renderer-tag');
   let current: Renderer | null = null;
+  let view: View = 'sticks';
   // Stable handle for the labels and frame loop; the backing renderer can be swapped underneath it.
   let currentGeo: Geometry | null = null;
   const R: Renderer = {
     get kind() { return current?.kind ?? 'canvas2d'; },
     setGeometry: g => { currentGeo = g; current?.setGeometry(g); },
     render: s => current?.render(s),
+    renderCircle: c => current?.renderCircle(c),
     toScreen: (x, y) => current?.toScreen(x, y) ?? null,
     resize: () => current?.resize(),
   };
-  const tagRenderer = () => { rendererTag.textContent = R.kind === 'webgpu' ? 'WebGPU · 3D' : '2D mode'; };
+  const tagRenderer = () => {
+    rendererTag.textContent = R.kind !== 'webgpu' ? '2D mode' : view === 'circle' ? 'WebGPU · circle' : 'WebGPU · 3D';
+  };
   let bindCanvas: (el: HTMLCanvasElement) => void = () => {};
   const resizeObserver = new ResizeObserver(() => R.resize());
 
@@ -75,6 +84,63 @@ const main = async () => {
     if (quiz) setQuiz(false);
     setProblem(a, b);
   });
+
+  // ---------------------------------------------------------------- views
+  // Both views draw on the same canvas through the same renderer (and, for WebGPU, the same device).
+  // Switching only changes which scene the frame loop renders; nothing is rebuilt.
+  const circle: CircleState = { multiplier: DEFAULT_MULTIPLIER, pointCount: DEFAULT_POINTS, phase: 0 };
+  let circleAnimating = false, circleDir = 1, circleSpeed = 0.5;
+
+  const syncUrl = () => {
+    const url = new URL(location.href);
+    if (view === 'circle') {
+      url.searchParams.set('view', 'circle');
+      url.searchParams.set('m', String(+circle.multiplier.toFixed(2)));
+      url.searchParams.set('n', String(circle.pointCount));
+    } else {
+      ['view', 'm', 'n'].forEach(k => url.searchParams.delete(k));
+    }
+    history.replaceState(null, '', url);
+  };
+  // Dragging a slider fires an event per frame; browsers throttle history.replaceState, so settle first.
+  let urlTimer = 0;
+  const syncUrlSoon = () => { clearTimeout(urlTimer); urlTimer = window.setTimeout(syncUrl, 250); };
+
+  const circleControls = createCircleControls($('circle-controls'), $('circle-readout'), circle, {
+    onMultiplier: m => { circle.multiplier = m; setCircleAnimating(false); syncUrlSoon(); },
+    onPoints: n => { circle.pointCount = n; syncUrlSoon(); },
+    onAnimate: on => setCircleAnimating(on),
+    onSpeed: v => { circleSpeed = v; },
+  });
+  const setCircleAnimating = (on: boolean) => {
+    const wasOn = circleAnimating;
+    circleAnimating = on;
+    circleControls.setAnimating(on);
+    if (wasOn && !on) syncUrlSoon(); // record where the sweep stopped
+  };
+  const stepCircle = (dt: number) => {
+    if (!circleAnimating) return;
+    // Sweep up and down so the morph never jumps.
+    let m = circle.multiplier + circleDir * circleSpeed * dt;
+    if (m >= MAX_MULTIPLIER) { m = MAX_MULTIPLIER; circleDir = -1; }
+    else if (m <= MIN_MULTIPLIER) { m = MIN_MULTIPLIER; circleDir = 1; }
+    circle.multiplier = m;
+    circle.phase = (circle.phase + dt * 0.02) % 1; // slow colour drift while it moves
+    circleControls.setValues(circle);
+  };
+
+  const viewButtons: Record<View, HTMLElement> = { sticks: $('view-sticks'), circle: $('view-circle') };
+  const setView = (v: View) => {
+    if (v === view) return;
+    view = v;
+    document.body.dataset.view = v;
+    (Object.keys(viewButtons) as View[]).forEach(k => viewButtons[k].setAttribute('aria-pressed', String(k === v)));
+    tagRenderer();
+    clearTimeout(urlTimer);
+    syncUrl();
+  };
+  viewButtons.sticks.addEventListener('click', () => setView('sticks'));
+  viewButtons.circle.addEventListener('click', () => setView('circle'));
 
   const maxStep = () => (quiz && !solved ? steps.length - 2 : steps.length - 1);
 
@@ -226,7 +292,7 @@ const main = async () => {
     if (t && !t.disabled) { setPlaying(false); goTo(Number(t.dataset.i)); }
   });
   window.addEventListener('keydown', e => {
-    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    if (view !== 'sticks' || (e.target as HTMLElement).tagName === 'INPUT') return;
     if (e.key === 'ArrowRight') { setPlaying(false); goTo(stepIdx + 1); }
     else if (e.key === 'ArrowLeft') { setPlaying(false); goTo(stepIdx - 1); }
     else if (e.key === ' ') { e.preventDefault(); btnPlay.click(); }
@@ -252,7 +318,7 @@ const main = async () => {
     resizeObserver.disconnect();
     resizeObserver.observe(el);
     el.addEventListener('pointerdown', e => {
-      if (!e.isPrimary || e.button !== 0) return;
+      if (view !== 'sticks' || !e.isPrimary || e.button !== 0) return;
       drag = { x: e.clientX, y: e.clientY, yaw: scene.yaw, pitch: scene.pitch };
       el.setPointerCapture(e.pointerId);
       document.body.classList.add('dragged');
@@ -268,11 +334,12 @@ const main = async () => {
     el.addEventListener('pointercancel', endDrag, { signal });
     el.addEventListener('lostpointercapture', endDrag, { signal });
     el.addEventListener('wheel', e => {
+      if (view !== 'sticks') return; // let the page scroll
       e.preventDefault();
       snapOverlay();
       scene.zoom = Math.min(Math.max(scene.zoom * Math.exp(-e.deltaY * 0.0012), 0.5), 4);
     }, { passive: false, signal });
-    el.addEventListener('dblclick', resetCamera, { signal });
+    el.addEventListener('dblclick', () => { if (view === 'sticks') resetCamera(); }, { signal });
   };
   const resetCamera = () => { snapOverlay(); scene.yaw = 0; scene.pitch = 1.05; scene.zoom = 1; };
   $('btn-home').addEventListener('click', resetCamera);
@@ -293,6 +360,7 @@ const main = async () => {
   const frame = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
     scene.time = now;
+    if (view === 'circle') { stepCircle(dt); R.renderCircle(circle); return; }
     const s = steps[stepIdx];
     if (s && (playing || advancing)) {
       const t = s.target;
@@ -328,6 +396,12 @@ const main = async () => {
   if (params.has('a') || params.has('b')) setProblem(Number(params.get('a') ?? 23), Number(params.get('b') ?? 12));
   else if (fromHash) setProblem(Number(fromHash[1]), Number(fromHash[2]));
   else setProblem(23, 12);
+  if (params.get('view') === 'circle') {
+    circle.multiplier = clampMultiplier(params.has('m') ? Number(params.get('m')) : DEFAULT_MULTIPLIER);
+    circle.pointCount = clampPointCount(params.has('n') ? Number(params.get('n')) : DEFAULT_POINTS);
+    circleControls.setValues(circle);
+    setView('circle');
+  }
   startRenderLoop(frame);
 };
 
