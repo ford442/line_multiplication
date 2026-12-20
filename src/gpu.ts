@@ -5,7 +5,12 @@ import { backingSize, cameraFor, focusRadius, type Renderer } from './renderer';
 import { clampMultiplier, clampPointCount } from './circle';
 
 const DEPTH_FORMAT: GPUTextureFormat = 'depth24plus';
+/** Consecutive failures (setups that fail, or devices lost before STABLE_MS) before Canvas 2D takes over. */
 const MAX_RECOVERY_ATTEMPTS = 3;
+/** A device that stays alive this long counts as healthy and resets the failure budget. */
+const STABLE_MS = 1000;
+/** How long the first-frame health check may take before the device is treated as unusable. */
+const HEALTH_TIMEOUT_MS = 3000;
 const LINE_FLOATS = 10, DOT_FLOATS = 7;
 const CLEAR = { r: 0.02, g: 0.02, b: 0.03, a: 1 };
 
@@ -34,6 +39,8 @@ type Gpu = {
   lineBuf: GrowBuffer | null;
   dotBuf: GrowBuffer | null;
 };
+
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 const requestDevice = async (): Promise<GPUDevice | null> => {
   if (!navigator.gpu) return null;
@@ -138,11 +145,46 @@ const setupGpu = async (canvas: HTMLCanvasElement): Promise<Gpu | null> => {
   const err = await device.popErrorScope();
   if (err) return fail('WebGPU: pipeline creation failed:', err.message);
 
+  // First-frame health check: a device can be handed out and then reject work or die straight away.
+  // Clear the canvas once and wait for the queue, so success means the device has actually presented.
+  const unhealthy = await firstFrameProblem(device, context, canvas);
+  if (unhealthy) return fail('WebGPU: first-frame health check failed:', unhealthy);
+
   return {
     device, context, ubuf, ground, groundBG, lines, linesBG, dots, dotsBG,
     circle, circleBG, cbuf, circleKey: new Float64Array(4).fill(NaN),
     depthTex: null, lineBuf: null, dotBuf: null,
   };
+};
+
+/** Submits one clear pass and returns a description of what went wrong, or null if the device is usable. */
+const firstFrameProblem = async (
+  device: GPUDevice, context: GPUCanvasContext, canvas: HTMLCanvasElement,
+): Promise<string | null> => {
+  let scope: Promise<GPUError | null>;
+  device.pushErrorScope('validation');
+  try {
+    const enc = device.createCommandEncoder();
+    if (canvas.width && canvas.height) {
+      enc.beginRenderPass({
+        colorAttachments: [{ view: context.getCurrentTexture().createView(), clearValue: CLEAR, loadOp: 'clear', storeOp: 'store' }],
+      }).end();
+    }
+    device.queue.submit([enc.finish()]);
+  } finally {
+    scope = device.popErrorScope();
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.all([device.queue.onSubmittedWorkDone(), scope])
+        .then(([, e]) => (e ? `validation error: ${e.message}` : null), (e: unknown) => String(e)),
+      device.lost.then(i => `device lost (${i.reason}): ${i.message}`),
+      new Promise<string>(resolve => { timer = setTimeout(() => resolve('timed out'), HEALTH_TIMEOUT_MS); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 /** Grow-only: reuse the buffer while it is big enough, otherwise replace it with a larger one. */
@@ -153,11 +195,11 @@ const ensureCapacity = (device: GPUDevice, cur: GrowBuffer | null, bytes: number
   return { buffer: device.createBuffer({ size: capacity, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }), capacity };
 };
 
-const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
-
 /**
  * Creates the WebGPU renderer, or returns null when WebGPU is unavailable (caller falls back to Canvas 2D).
- * A lost device is rebuilt on the same canvas; if that keeps failing, `onUnrecoverable` is called once.
+ * A lost device is rebuilt on the same canvas, whatever the loss reason: the app never destroys a device it
+ * has adopted, so even `destroyed` came from the browser or driver. Failed rebuilds and devices that die
+ * within STABLE_MS share one budget; once it is spent, `onUnrecoverable` is called once (Canvas 2D).
  */
 export const createWebGPURenderer = async (
   canvas: HTMLCanvasElement,
@@ -169,8 +211,9 @@ export const createWebGPURenderer = async (
   let nLines = 0, nDots = 0;
   let viewProj: Mat4 = mat4.create();
   let recovering = false;
-  let consecutiveEarlyLosses = 0;
-  let framesSinceAdopt = 0;
+  let gaveUp = false;
+  let failures = 0; // consecutive; reset once an adopted device has stayed alive for STABLE_MS
+  let stableTimer: ReturnType<typeof setTimeout> | undefined;
   const uniforms = new Float32Array(32);
 
   const ensureDepth = (g: Gpu) => {
@@ -267,7 +310,6 @@ export const createWebGPURenderer = async (
       }
       pass.end();
       g.device.queue.submit([enc.finish()]);
-      if (++framesSinceAdopt >= 30) consecutiveEarlyLosses = 0;
     },
     renderCircle(c) {
       const g = gpu;
@@ -287,7 +329,6 @@ export const createWebGPURenderer = async (
       pass.draw(n * 2); // two vertices per segment; positions and colours all come from vertex_index
       pass.end();
       g.device.queue.submit([enc.finish()]);
-      if (++framesSinceAdopt >= 30) consecutiveEarlyLosses = 0;
     },
     toScreen(x, y) {
       return project(vec3.create(x, 0, y), viewProj, canvas.clientWidth, canvas.clientHeight);
@@ -297,17 +338,13 @@ export const createWebGPURenderer = async (
   /** Make `g` the live device: watch for loss, and restore the size-dependent and geometry state. */
   const adopt = (g: Gpu) => {
     gpu = g;
-    framesSinceAdopt = 0;
-    g.device.lost.then(info => {
+    clearTimeout(stableTimer);
+    stableTimer = setTimeout(() => { if (gpu === g) failures = 0; }, STABLE_MS);
+    void g.device.lost.then(info => {
       if (gpu !== g) return;
       gpu = null; // stops drawing immediately; render() becomes a no-op
+      clearTimeout(stableTimer);
       console.warn(`WebGPU device lost (${info.reason}): ${info.message}`);
-      consecutiveEarlyLosses = framesSinceAdopt < 30 ? consecutiveEarlyLosses + 1 : 0;
-      if (consecutiveEarlyLosses >= MAX_RECOVERY_ATTEMPTS) {
-        console.warn('WebGPU repeatedly lost before a stable frame; falling back to Canvas 2D');
-        onUnrecoverable();
-        return;
-      }
       void recover();
     });
     r.resize();
@@ -316,10 +353,12 @@ export const createWebGPURenderer = async (
   };
 
   const recover = async () => {
-    if (recovering) return;
+    if (recovering || gaveUp) return;
     recovering = true;
     try {
-      for (let attempt = 1; attempt <= MAX_RECOVERY_ATTEMPTS; attempt++) {
+      while (failures < MAX_RECOVERY_ATTEMPTS) {
+        // Each attempt is charged up front; a device that then lives for STABLE_MS refunds the budget.
+        const attempt = ++failures;
         await wait(250 * attempt);
         try {
           const g = await setupGpu(canvas);
@@ -328,6 +367,7 @@ export const createWebGPURenderer = async (
           console.warn(`WebGPU recovery attempt ${attempt} failed`, e);
         }
       }
+      gaveUp = true;
       console.warn('WebGPU could not be restored; falling back to Canvas 2D');
       onUnrecoverable();
     } finally {
