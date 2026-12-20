@@ -22,7 +22,7 @@ export const ZONE_NAMES = [
 export const COLOR_A: [number, number, number] = [0.42, 0.45, 1.0];
 export const COLOR_B: [number, number, number] = [0.3, 0.85, 0.65];
 
-export const zoneColor = (z: number) => ZONE_COLORS[Math.min(z, ZONE_COLORS.length - 1)];
+export const zoneColor = (z: number) => ZONE_COLORS[Math.min(Math.max(z, 0), ZONE_COLORS.length - 1)]!;
 export const zoneName = (z: number) => ZONE_NAMES[z] ?? `10^${z}`;
 export const cssColor = (c: [number, number, number], a = 1) =>
   `rgba(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)}, ${a})`;
@@ -155,8 +155,8 @@ export const buildGeometry = (a: number, b: number): Geometry => {
     if (z.count === 0) {
       const near = zones.filter(o => o.count > 0);
       if (near.length) {
-        const prev = zones.slice(0, i).reverse().find(o => o.count > 0) ?? near[0];
-        const next = zones.slice(i + 1).find(o => o.count > 0) ?? near[near.length - 1];
+        const prev = zones.slice(0, i).reverse().find(o => o.count > 0) ?? near[0]!;
+        const next = zones.slice(i + 1).find(o => o.count > 0) ?? near[near.length - 1]!;
         z.cx = (prev.cx + next.cx) / 2; z.cy = (prev.cy + next.cy) / 2;
       }
     }
@@ -180,7 +180,7 @@ export const buildGeometry = (a: number, b: number): Geometry => {
   if (minX === Infinity) { minX = -5; maxX = 5; minY = -5; maxY = 5; }
 
   const carries = computeCarries(zones.map(z => z.count));
-  const highestCarry = carries[carries.length - 1].carryOut;
+  const highestCarry = carries[carries.length - 1]?.carryOut ?? 0;
   const answerText = `${highestCarry || ''}${carries.map(c => c.digit).reverse().join('')}`.replace(/^0+(?=\d)/, '');
   const digitsWritten = answerText.split('').map(Number);
 

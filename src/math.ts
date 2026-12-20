@@ -86,11 +86,11 @@ export const mat4 = {
   multiply: (a: Mat4, b: Mat4): Mat4 => {
     const out = new Float32Array(16);
     for (let i = 0; i < 4; i++) {
-        const ai0 = a[i]; const ai1 = a[i+4]; const ai2 = a[i+8]; const ai3 = a[i+12];
-        out[i]    = ai0 * b[0] + ai1 * b[1] + ai2 * b[2] + ai3 * b[3];
-        out[i+4]  = ai0 * b[4] + ai1 * b[5] + ai2 * b[6] + ai3 * b[7];
-        out[i+8]  = ai0 * b[8] + ai1 * b[9] + ai2 * b[10] + ai3 * b[11];
-        out[i+12] = ai0 * b[12] + ai1 * b[13] + ai2 * b[14] + ai3 * b[15];
+        const ai0 = a[i]!; const ai1 = a[i+4]!; const ai2 = a[i+8]!; const ai3 = a[i+12]!;
+        out[i]    = ai0 * b[0]! + ai1 * b[1]! + ai2 * b[2]! + ai3 * b[3]!;
+        out[i+4]  = ai0 * b[4]! + ai1 * b[5]! + ai2 * b[6]! + ai3 * b[7]!;
+        out[i+8]  = ai0 * b[8]! + ai1 * b[9]! + ai2 * b[10]! + ai3 * b[11]!;
+        out[i+12] = ai0 * b[12]! + ai1 * b[13]! + ai2 * b[14]! + ai3 * b[15]!;
     }
     return out;
   }
@@ -107,10 +107,10 @@ export const project = (
   const x = worldPos[0], y = worldPos[1], z = worldPos[2];
   const w = 1.0;
 
-  const clipX = x * viewProj[0] + y * viewProj[4] + z * viewProj[8] + w * viewProj[12];
-  const clipY = x * viewProj[1] + y * viewProj[5] + z * viewProj[9] + w * viewProj[13];
+  const clipX = x * viewProj[0]! + y * viewProj[4]! + z * viewProj[8]! + w * viewProj[12]!;
+  const clipY = x * viewProj[1]! + y * viewProj[5]! + z * viewProj[9]! + w * viewProj[13]!;
   // const clipZ = x * viewProj[2] + y * viewProj[6] + z * viewProj[10] + w * viewProj[14];
-  const clipW = x * viewProj[3] + y * viewProj[7] + z * viewProj[11] + w * viewProj[15];
+  const clipW = x * viewProj[3]! + y * viewProj[7]! + z * viewProj[11]! + w * viewProj[15]!;
 
   // 2. Clip -> NDC
   if (clipW === 0) return null; // Avoid division by zero

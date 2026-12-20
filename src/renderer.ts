@@ -1,7 +1,7 @@
-import { mat4, vec3, project, Mat4 } from './math';
-import { Geometry, zoneColor, COLOR_A, COLOR_B, cssColor } from './geometry';
+import { mat4, vec3, project, type Mat4 } from './math';
+import { type Geometry, zoneColor, COLOR_A, COLOR_B, cssColor } from './geometry';
 import {
-  CircleState, CIRCLE_MARGIN, MAX_POINTS, circleAlpha, circleColor, circleTurns, clampMultiplier, clampPointCount,
+  type CircleState, CIRCLE_MARGIN, MAX_POINTS, circleAlpha, circleColor, circleTurns, clampMultiplier, clampPointCount,
 } from './circle';
 
 export type SceneState = {
@@ -179,22 +179,31 @@ export const createCanvas2DRenderer = (canvas: HTMLCanvasElement): Renderer => {
         ends[i * 4 + 2] = cx + Math.cos(b) * radius; ends[i * 4 + 3] = cy - Math.sin(b) * radius;
         const k = Math.min(CIRCLE_BUCKETS - 1, Math.floor(Math.sin(Math.PI * Math.abs(far - near)) * CIRCLE_BUCKETS));
         bucketOf[i] = k;
-        first[k + 1]++;
+        first[k + 1] = first[k + 1]! + 1;
       }
-      for (let k = 0; k < CIRCLE_BUCKETS; k++) { first[k + 1] += first[k]; cursor[k] = first[k]; }
-      for (let i = 0; i < n; i++) sorted[cursor[bucketOf[i]]++] = i;
+      for (let k = 0; k < CIRCLE_BUCKETS; k++) {
+        first[k + 1] = first[k + 1]! + first[k]!;
+        cursor[k] = first[k]!;
+      }
+      for (let i = 0; i < n; i++) {
+        const bucket = bucketOf[i]!;
+        const offset = cursor[bucket]!;
+        sorted[offset] = i;
+        cursor[bucket] = offset + 1;
+      }
 
       ctx.globalCompositeOperation = 'lighter'; // additive, like the GPU blend
       ctx.lineWidth = 1;
       const alpha = circleAlpha(n);
       for (let k = 0; k < CIRCLE_BUCKETS; k++) {
-        if (first[k] === first[k + 1]) continue;
+        const start = first[k]!, end = first[k + 1]!;
+        if (start === end) continue;
         ctx.strokeStyle = cssColor(circleColor((k + 0.5) / CIRCLE_BUCKETS, c.phase), alpha);
         ctx.beginPath();
-        for (let j = first[k]; j < first[k + 1]; j++) {
-          const e = sorted[j] * 4;
-          ctx.moveTo(ends[e], ends[e + 1]);
-          ctx.lineTo(ends[e + 2], ends[e + 3]);
+        for (let j = start; j < end; j++) {
+          const e = sorted[j]! * 4;
+          ctx.moveTo(ends[e]!, ends[e + 1]!);
+          ctx.lineTo(ends[e + 2]!, ends[e + 3]!);
         }
         ctx.stroke();
       }

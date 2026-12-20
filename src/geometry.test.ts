@@ -34,9 +34,9 @@ describe('line multiplication geometry', () => {
       [25, 0, 25, 5, 2], [20, 2, 22, 2, 2], [4, 2, 6, 6, 0],
     ]);
     const steps = buildSteps(g);
-    expect(steps[3].html).toContain('carry <b>2</b>');
-    expect(steps[4].html).toContain('<b>22</b>');
-    expect(steps[steps.length - 1].html).toContain('JavaScript check: 625');
+    expect(steps[3]!.html).toContain('carry <b>2</b>');
+    expect(steps[4]!.html).toContain('<b>22</b>');
+    expect(steps[steps.length - 1]!.html).toContain('JavaScript check: 625');
     expect(renderBreakdown(g, g.zones.length, false)).toContain('>20</td>');
   });
 
@@ -49,21 +49,21 @@ describe('line multiplication geometry', () => {
     digits.forEach((digit, i) => {
       expect(g.lines.filter(l => l.set === 0 && l.power === digits.length - 1 - i)).toHaveLength(digit);
       if (i > 0) {
-        const previousWidth = Math.max(digits[i - 1] - 1, 0) * LINE_SPACING;
+        const previousWidth = Math.max(digits[i - 1]! - 1, 0) * LINE_SPACING;
         const width = Math.max(digit - 1, 0) * LINE_SPACING;
-        expect(offsets[i] - offsets[i - 1]).toBeCloseTo(DIGIT_SPACING + (previousWidth + width) / 2);
+        expect(offsets[i]! - offsets[i - 1]!).toBeCloseTo(DIGIT_SPACING + (previousWidth + width) / 2);
       }
     });
   });
 
   it('preserves a leading carry and internal zero digits', () => {
-    for (const [a, b] of [[9, 9], [9999, 9999], [1000, 1000], [9999, 1001], [9090, 9090]]) {
+    for (const [a, b] of [[9, 9], [9999, 9999], [1000, 1000], [9999, 1001], [9090, 9090]] as const) {
       const g = buildGeometry(a, b);
       expect(g.answer).toBe(a * b);
       expect(g.digitsWritten.join('')).toBe(String(a * b));
     }
     const g = buildGeometry(99, 99);
-    expect(g.carries[g.carries.length - 1].carryOut).toBe(9);
+    expect(g.carries[g.carries.length - 1]!.carryOut).toBe(9);
     expect(renderBreakdown(g, g.zones.length, false)).toContain('>98</td>');
   });
 
@@ -73,9 +73,9 @@ describe('line multiplication geometry', () => {
         const left = String(a).split('').reverse().map(Number);
         const right = String(b).split('').reverse().map(Number);
         const counts = Array(left.length + right.length - 1).fill(0) as number[];
-        left.forEach((x, i) => right.forEach((y, j) => { counts[i + j] += x * y; }));
+        left.forEach((x, i) => right.forEach((y, j) => { counts[i + j]! += x * y; }));
         const carries = computeCarries(counts);
-        const result = `${carries[carries.length - 1].carryOut || ''}${carries.map(c => c.digit).reverse().join('')}`;
+        const result = `${carries[carries.length - 1]!.carryOut || ''}${carries.map(c => c.digit).reverse().join('')}`;
         expect(Number(result)).toBe(a * b);
       }
     }

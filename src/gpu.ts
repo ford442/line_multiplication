@@ -1,7 +1,7 @@
 import shader from './shaders.wgsl?raw';
-import { mat4, vec3, project, Mat4 } from './math';
-import { Geometry, zoneColor, COLOR_A, COLOR_B } from './geometry';
-import { backingSize, cameraFor, focusRadius, Renderer } from './renderer';
+import { mat4, vec3, project, type Mat4 } from './math';
+import { type Geometry, zoneColor, COLOR_A, COLOR_B } from './geometry';
+import { backingSize, cameraFor, focusRadius, type Renderer } from './renderer';
 import { clampMultiplier, clampPointCount } from './circle';
 
 const DEPTH_FORMAT: GPUTextureFormat = 'depth24plus';
@@ -169,6 +169,8 @@ export const createWebGPURenderer = async (
   let nLines = 0, nDots = 0;
   let viewProj: Mat4 = mat4.create();
   let recovering = false;
+  let consecutiveEarlyLosses = 0;
+  let framesSinceAdopt = 0;
   const uniforms = new Float32Array(32);
 
   const ensureDepth = (g: Gpu) => {
@@ -265,6 +267,7 @@ export const createWebGPURenderer = async (
       }
       pass.end();
       g.device.queue.submit([enc.finish()]);
+      if (++framesSinceAdopt >= 30) consecutiveEarlyLosses = 0;
     },
     renderCircle(c) {
       const g = gpu;
@@ -284,6 +287,7 @@ export const createWebGPURenderer = async (
       pass.draw(n * 2); // two vertices per segment; positions and colours all come from vertex_index
       pass.end();
       g.device.queue.submit([enc.finish()]);
+      if (++framesSinceAdopt >= 30) consecutiveEarlyLosses = 0;
     },
     toScreen(x, y) {
       return project(vec3.create(x, 0, y), viewProj, canvas.clientWidth, canvas.clientHeight);
@@ -293,11 +297,18 @@ export const createWebGPURenderer = async (
   /** Make `g` the live device: watch for loss, and restore the size-dependent and geometry state. */
   const adopt = (g: Gpu) => {
     gpu = g;
+    framesSinceAdopt = 0;
     g.device.lost.then(info => {
       if (gpu !== g) return;
       gpu = null; // stops drawing immediately; render() becomes a no-op
       console.warn(`WebGPU device lost (${info.reason}): ${info.message}`);
-      if (info.reason !== 'destroyed') void recover();
+      consecutiveEarlyLosses = framesSinceAdopt < 30 ? consecutiveEarlyLosses + 1 : 0;
+      if (consecutiveEarlyLosses >= MAX_RECOVERY_ATTEMPTS) {
+        console.warn('WebGPU repeatedly lost before a stable frame; falling back to Canvas 2D');
+        onUnrecoverable();
+        return;
+      }
+      void recover();
     });
     r.resize();
     if (canvas.width && canvas.height) ensureDepth(g);
