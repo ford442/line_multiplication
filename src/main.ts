@@ -1,12 +1,12 @@
 import './style.css';
-import { buildGeometry, Geometry, zoneColor, zoneName, cssColor, ZONE_COLORS } from './geometry';
-import { buildSteps, renderBreakdown, Step } from './lesson';
-import { createCanvas2DRenderer, Renderer, SceneState } from './renderer';
+import { buildGeometry, type Geometry, zoneColor, zoneName, cssColor, ZONE_COLORS } from './geometry';
+import { buildSteps, renderBreakdown, type Step } from './lesson';
+import { createCanvas2DRenderer, type Renderer, type SceneState } from './renderer';
 import { createWebGPURenderer, startRenderLoop } from './gpu';
 import { createLabels } from './labels';
 import { createCircleControls, createNumberControls } from './controls';
 import {
-  CircleState, DEFAULT_MULTIPLIER, DEFAULT_POINTS, MAX_MULTIPLIER, MIN_MULTIPLIER, clampMultiplier, clampPointCount,
+  type CircleState, DEFAULT_MULTIPLIER, DEFAULT_POINTS, MAX_MULTIPLIER, MIN_MULTIPLIER, clampMultiplier, clampPointCount,
 } from './circle';
 
 type View = 'sticks' | 'circle';
@@ -172,7 +172,7 @@ const main = async () => {
   const goTo = (i: number) => {
     const prev = stepIdx;
     stepIdx = Math.min(Math.max(i, 0), maxStep());
-    const s = steps[stepIdx];
+    const s = steps[stepIdx]!;
     lessonTitle.textContent = s.title;
     lessonText.innerHTML = s.html;
     lessonText.classList.remove('fade'); void lessonText.offsetWidth; lessonText.classList.add('fade');
@@ -214,7 +214,7 @@ const main = async () => {
     box.innerHTML = '';
     for (let i = 0; i < 60; i++) {
       const s = document.createElement('i');
-      const c = ZONE_COLORS[i % 6];
+      const c = ZONE_COLORS[i % 6]!;
       s.style.background = cssColor(c);
       s.style.left = `${50 + (Math.random() - 0.5) * 30}%`;
       s.style.setProperty('--dx', `${(Math.random() - 0.5) * 900}px`);
@@ -227,7 +227,7 @@ const main = async () => {
   };
 
   // ---------------------------------------------------------------- quiz
-  const randomProblem = () => {
+  const randomProblem = (): [number, number] => {
     const r = (lo: number, hi: number) => lo + Math.floor(Math.random() * (hi - lo + 1));
     return Math.random() < 0.7 ? [r(11, 99), r(11, 99)] : [r(101, 399), r(11, 99)];
   };
@@ -272,8 +272,9 @@ const main = async () => {
   document.querySelectorAll<HTMLButtonElement>('.presets button').forEach(b =>
     b.addEventListener('click', () => {
       if (quiz) setQuiz(false);
-      const [a, c] = b.dataset.p!.split('x').map(Number);
-      setProblem(a, c);
+      const [a, c] = b.dataset.p?.split('x') ?? [];
+      if (a === undefined || c === undefined) return;
+      setProblem(Number(a), Number(c));
     }));
   $('btn-random').addEventListener('click', () => { if (quiz) setQuiz(false); const [a, b] = randomProblem(); setProblem(a, b); });
   btnQuiz.addEventListener('click', () => setQuiz(!quiz));
@@ -361,7 +362,7 @@ const main = async () => {
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
     scene.time = now;
     if (view === 'circle') { stepCircle(dt); R.renderCircle(circle); return; }
-    const s = steps[stepIdx];
+    const s = steps[stepIdx]!;
     if (s && (playing || advancing)) {
       const t = s.target;
       scene.revealA = approach(scene.revealA, t.revealA, dt / 1.6);
@@ -394,7 +395,7 @@ const main = async () => {
   const params = new URLSearchParams(location.search);
   const fromHash = location.hash.match(/^#(\d+)x(\d+)$/);
   if (params.has('a') || params.has('b')) setProblem(Number(params.get('a') ?? 23), Number(params.get('b') ?? 12));
-  else if (fromHash) setProblem(Number(fromHash[1]), Number(fromHash[2]));
+  else if (fromHash) setProblem(Number(fromHash[1]!), Number(fromHash[2]!));
   else setProblem(23, 12);
   if (params.get('view') === 'circle') {
     circle.multiplier = clampMultiplier(params.has('m') ? Number(params.get('m')) : DEFAULT_MULTIPLIER);

@@ -17,6 +17,41 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        renderer: [webgpu, canvas]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: |
+          python3 -m venv /tmp/e2e-venv
+          echo "/tmp/e2e-venv/bin" >> "$GITHUB_PATH"
+          /tmp/e2e-venv/bin/pip install playwright==1.66.1
+          /tmp/e2e-venv/bin/python -m playwright install --with-deps chromium
+      - name: Test production preview
+        env:
+          E2E_RENDERER: ${{ matrix.renderer }}
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/preview.log 2>&1 &
+          for i in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:4173/line-multiplication/ > /dev/null; then
+              python verify_e2e.py
+              exit $?
+            fi
+            sleep 1
+          done
+          cat /tmp/preview.log
+          exit 1

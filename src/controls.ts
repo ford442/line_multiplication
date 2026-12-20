@@ -1,5 +1,5 @@
-import { COLOR_A, COLOR_B, cssColor, Geometry } from './geometry';
-import { CircleState, clampMultiplier, clampPointCount, pointsToSlider, sliderToPoints } from './circle';
+import { COLOR_A, COLOR_B, cssColor, type Geometry } from './geometry';
+import { type CircleState, clampMultiplier, clampPointCount, pointsToSlider, sliderToPoints } from './circle';
 
 export const createNumberControls = (
   inputA: HTMLInputElement,

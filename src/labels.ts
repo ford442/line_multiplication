@@ -1,5 +1,5 @@
-import { cssColor, Geometry, zoneColor, zoneName } from './geometry';
-import { Renderer, SceneState } from './renderer';
+import { cssColor, type Geometry, zoneColor, zoneName } from './geometry';
+import { type Renderer, type SceneState } from './renderer';
 
 export const createLabels = (overlay: HTMLElement, renderer: Renderer) => {
   let labels: { el: HTMLElement; x: number; y: number }[] = [];
@@ -33,6 +33,7 @@ export const createLabels = (overlay: HTMLElement, renderer: Renderer) => {
   const updateText = (geo: Geometry, hideAnswer: boolean) => {
     badges.forEach(b => {
       const c = geo.carries[b.z];
+      if (!c) return;
       const digit = b.z === geo.zones.length - 1 ? c.total : c.digit;
       b.el.innerHTML = hideAnswer
         ? `<b>${c.count}</b><span>${zoneName(b.z)} dots</span>`

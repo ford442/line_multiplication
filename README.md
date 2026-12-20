@@ -28,8 +28,8 @@ every chord, and 8-bit blending rounds very faint lines away).
 
 ## Getting started
 
-Use Node.js `^20.19.0 || >=22.12.0` and npm, plus a modern browser. WebGPU
-support is optional.
+Use Node.js `^20.19.0 || >=22.12.0` and npm, plus a modern browser. `.nvmrc`
+selects Node.js 22.12.0 for nvm users. WebGPU support is optional.
 
 ```sh
 npm ci
@@ -38,17 +38,23 @@ npm run dev
 
 Other commands:
 
-- `npm test` runs the geometry, arithmetic and times-table tests.
-- `npm run typecheck` checks TypeScript without emitting files.
+- `npm test` runs unit tests and reports coverage.
+- `npm run lint` checks TypeScript and formatting.
+- `npm run typecheck` checks application and Vite configuration TypeScript without emitting files.
 - `npm run build` typechecks and bundles into `dist/`; it is not a linter.
 - `npm run preview` serves the production build locally.
 
 The production build uses `/line-multiplication/` as its base path, matching the
 static host's deployment subdirectory. `deploy.py` is an optional SFTP upload
-helper for `dist/` and requires Python and Paramiko. Review its configuration
-and set `DEPLOY_SSH_PASSWORD` in the environment before running it; never
-commit the password. The previously exposed server password must be rotated
-on the server and the old password revoked.
+helper and requires Python and Paramiko. Set `DEPLOY_SSH_PASSWORD` in the
+environment before running it; never commit the password. `DEPLOY_SSH_HOST`,
+`DEPLOY_SSH_USERNAME`, and `DEPLOY_REMOTE_DIRECTORY` must also be set. Optional
+environment variables are `DEPLOY_SSH_PORT` (`22`) and
+`DEPLOY_LOCAL_DIRECTORY` (`dist`). The previously exposed server password must
+be rotated on the server and the old password revoked.
+
+Fredoka and Inter are self-hosted from the `@fontsource/fredoka` and
+`@fontsource/inter` packages and are licensed under the SIL Open Font License.
 The optional `verify_setup.py` and `verify_visualization.py`
 scripts use Python Playwright and a running Vite development server.
 Install Playwright and its Chromium browser separately (`pip install playwright`
@@ -56,6 +62,9 @@ and `playwright install chromium`), start `npm run dev`, then run
 `python verify_setup.py` for an asserting Canvas fallback smoke test. The
 visualization script writes screenshots to the system temporary directory;
 screenshots alone do not verify rendering correctness.
+For the CI browser checks, install `playwright==1.66.1` and its Chromium,
+run `npm run build` and `npm run preview`, then run `python verify_e2e.py`.
+Set `E2E_RENDERER` to `webgpu` or `canvas` to run a single renderer lane.
 `python verify_circle.py` checks the times-table circle against the real page:
 one WebGPU device across view switches, the 16-byte uniform, one draw of
 `pointCount * 2` vertices, `aspect` on resize, device-loss recovery in both views
@@ -71,6 +80,8 @@ device is lost on the first frame.
 .
 ├── .gitignore
 ├── AGENTS.md              # Contributor guidance and architecture
+├── .nvmrc                 # Node.js version for nvm
+├── LICENSE                # ISC license for project code
 ├── README.md
 ├── deploy.py              # Optional SFTP deployment helper
 ├── index.html             # Page and module entry point

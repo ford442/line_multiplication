@@ -1,4 +1,4 @@
-import { Geometry, zoneName, zoneColor, cssColor, COLOR_A, COLOR_B } from './geometry';
+import { type Geometry, zoneName, zoneColor, cssColor, COLOR_A, COLOR_B } from './geometry';
 
 // What the scene should look like at a given step. The renderer eases toward this.
 export type SceneTarget = {

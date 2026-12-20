@@ -2,17 +2,13 @@ import os
 import sys
 
 # --- Server Configuration ---
-# Replace these with your server's details.
-# It's better to use environment variables or a config file for sensitive data.
-HOSTNAME = "1ink.us"
-PORT = 22  # Default SFTP/SSH port
-USERNAME = "ford442"
+HOSTNAME = os.environ.get("DEPLOY_SSH_HOST")
+PORT = os.environ.get("DEPLOY_SSH_PORT", "22")
+USERNAME = os.environ.get("DEPLOY_SSH_USERNAME")
 
 # --- Project Configuration ---
-# The local directory to upload from.
-LOCAL_DIRECTORY = "dist"
-# The directory on the server where the files should go (e.g., 'public_html/wasm-game').
-REMOTE_DIRECTORY = "test.1ink.us/line-multiplication"
+LOCAL_DIRECTORY = os.environ.get("DEPLOY_LOCAL_DIRECTORY", "dist")
+REMOTE_DIRECTORY = os.environ.get("DEPLOY_REMOTE_DIRECTORY")
 
 def upload_directory(sftp_client, local_path, remote_path):
     """
@@ -41,19 +37,28 @@ def main():
     """
     Main function to connect to the server and start the upload process.
     """
-    password = os.environ.get("DEPLOY_SSH_PASSWORD")
-    if not password:
-        sys.exit("Error: DEPLOY_SSH_PASSWORD must be set before deploying.")
+    required = {
+        "DEPLOY_SSH_HOST": HOSTNAME,
+        "DEPLOY_SSH_USERNAME": USERNAME,
+        "DEPLOY_REMOTE_DIRECTORY": REMOTE_DIRECTORY,
+        "DEPLOY_SSH_PASSWORD": os.environ.get("DEPLOY_SSH_PASSWORD"),
+    }
+    missing = [name for name, value in required.items() if not value]
+    if missing:
+        sys.exit(f"Error: required environment variable(s) missing: {', '.join(missing)}.")
+    if not PORT.isdecimal() or not 1 <= int(PORT) <= 65535:
+        sys.exit("Error: DEPLOY_SSH_PORT must be an integer between 1 and 65535.")
     if not os.path.exists(LOCAL_DIRECTORY):
         sys.exit(f"Error: Local directory '{LOCAL_DIRECTORY}' not found. Did you run 'npm run build' first?")
 
+    password = required["DEPLOY_SSH_PASSWORD"]
     import paramiko
 
     transport = None
     sftp = None
     try:
         # Establish the SSH connection
-        transport = paramiko.Transport((HOSTNAME, PORT))
+        transport = paramiko.Transport((HOSTNAME, int(PORT)))
         print("Connecting to server...")
         transport.connect(username=USERNAME, password=password)
         print("Connection successful!")
