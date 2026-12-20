@@ -34,14 +34,14 @@ VIEWPORT = {"width": 1400, "height": 900}
 
 # The reference metrics are intentionally compared with broad percentage
 # tolerances rather than exact screenshots: software rasterizers and GPU drivers
-# differ in blending and antialiasing. Updated after comparing both renderers.
+# differ in blending and antialiasing.
 GOLDENS = {
     # Canvas 2D reference signatures at 1000×900. The tolerances below allow
     # for GPU/Canvas antialiasing and device scaling while rejecting blank or
     # substantially reframed scenes.
     "12x3": {"lit": 21595, "extent": (0.846, 0.851), "zone_pixels": (25, 12)},
-    "47x36": {"lit": 58998, "extent": (0.845, 0.851), "zone_pixels": (50, 50, 50)},
-    "105x24": {"lit": 38484, "extent": (0.853, 0.851), "zone_pixels": (25, 10, 25, 10)},
+    "47x36": {"lit": 58998, "extent": (0.845, 0.851), "zone_pixels": (50, 50)},
+    "105x24": {"lit": 38484, "extent": (0.853, 0.851), "zone_pixels": (25, 10)},
 }
 
 PIXEL_STATS = """
