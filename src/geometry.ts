@@ -1,31 +1,12 @@
 // Pure geometry + arithmetic for line multiplication. No rendering here.
+import { buildPartials, latticeStrips, type LatticeStrip, type PartialProduct } from './partials';
 
 export const LINE_SPACING = 0.15;
 export const DIGIT_SPACING = 0.5;
 const MIN_LINE_LENGTH = 10.0;
 
-// Place-value colours (ones, tens, hundreds, ...). Shared by GPU, 2D and CSS.
-export const ZONE_COLORS: [number, number, number][] = [
-  [0.2, 0.85, 0.85], // ones       cyan
-  [0.62, 0.42, 1.0], // tens       purple
-  [1.0, 0.6, 0.2],   // hundreds   orange
-  [0.25, 1.0, 0.45], // thousands  green
-  [1.0, 0.25, 0.45], // 10k        red
-  [0.3, 0.5, 1.0],   // 100k       blue
-  [1.0, 0.3, 1.0],   // millions   magenta
-  [0.9, 0.9, 0.25],  // 10M        yellow
-];
-export const ZONE_NAMES = [
-  'Ones', 'Tens', 'Hundreds', 'Thousands', 'Ten-thousands',
-  'Hundred-thousands', 'Millions', 'Ten-millions',
-];
 export const COLOR_A: [number, number, number] = [0.42, 0.45, 1.0];
 export const COLOR_B: [number, number, number] = [0.3, 0.85, 0.65];
-
-export const zoneColor = (z: number) => ZONE_COLORS[Math.min(Math.max(z, 0), ZONE_COLORS.length - 1)]!;
-export const zoneName = (z: number) => ZONE_NAMES[z] ?? `10^${z}`;
-export const cssColor = (c: [number, number, number], a = 1) =>
-  `rgba(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)}, ${a})`;
 
 export type Line = {
   x1: number; y1: number; x2: number; y2: number;
@@ -40,8 +21,11 @@ export type Label = { text: string; x: number; y: number; type: 'A' | 'B' };
 
 export type ZoneInfo = { zone: number; count: number; cx: number; cy: number };
 
-/** One bundle-meets-bundle region = one partial product (e.g. 4 lines × 6 lines). */
-export type Cluster = { zone: number; da: number; db: number; count: number; cx: number; cy: number };
+/**
+ * One bundle-meets-bundle region = one non-zero partial product (e.g. 4 lines × 6 lines), placed in the
+ * stick diagram. `id` is the partial product's id; `radius` is how far its dots reach from the centre.
+ */
+export type Cluster = { id: string; zone: number; da: number; db: number; count: number; cx: number; cy: number; radius: number };
 
 export type CarryStep = {
   zone: number; count: number; carryIn: number; total: number; digit: number; carryOut: number;
@@ -53,7 +37,12 @@ export type Geometry = {
   digitsA: number[]; digitsB: number[];
   lines: Line[]; dots: Dot[]; labels: Label[];
   zones: ZoneInfo[];          // indexed by zone (power), ones first
+  /** Every digit-pair product (zeros included), shared by all views. */
+  partials: PartialProduct[];
+  /** The partial products that make dots, with where those dots are. */
   clusters: Cluster[];
+  /** The lattice view's diagonal strips (one more than there are zones). */
+  strips: LatticeStrip[];
   carries: CarryStep[];       // same order as zones
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
 };
@@ -162,15 +151,16 @@ export const buildGeometry = (a: number, b: number): Geometry => {
     }
   });
 
+  const partials = buildPartials(digitsA, digitsB);
   const clusters: Cluster[] = [];
-  digitsA.forEach((da, ia) => digitsB.forEach((db, ib) => {
-    const pa = digitsA.length - 1 - ia, pb = digitsB.length - 1 - ib;
-    const pts = raw.filter(d => d.pa === pa && d.pb === pb);
+  partials.forEach(p => {
+    const pts = raw.filter(d => d.pa === p.pa && d.pb === p.pb);
     if (!pts.length) return;
     const cx = pts.reduce((s, d) => s + d.x, 0) / pts.length;
     const cy = pts.reduce((s, d) => s + d.y, 0) / pts.length;
-    clusters.push({ zone: pa + pb, da, db, count: pts.length, cx, cy });
-  }));
+    const radius = Math.max(...pts.map(d => Math.hypot(d.x - cx, d.y - cy)));
+    clusters.push({ id: p.id, zone: p.zone, da: p.da, db: p.db, count: pts.length, cx, cy, radius });
+  });
 
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   lines.forEach(l => {
@@ -180,12 +170,13 @@ export const buildGeometry = (a: number, b: number): Geometry => {
   if (minX === Infinity) { minX = -5; maxX = 5; minY = -5; maxY = 5; }
 
   const carries = computeCarries(zones.map(z => z.count));
+  const strips = latticeStrips(partials, zones.length);
   const highestCarry = carries[carries.length - 1]?.carryOut ?? 0;
   const answerText = `${highestCarry || ''}${carries.map(c => c.digit).reverse().join('')}`.replace(/^0+(?=\d)/, '');
   const digitsWritten = answerText.split('').map(Number);
 
   return {
-    a, b, product: a * b, digitsA, digitsB, lines, dots, labels, zones, clusters,
+    a, b, product: a * b, digitsA, digitsB, lines, dots, labels, zones, partials, clusters, strips,
     carries, answer: Number(answerText), digitsWritten,
     bounds: { minX: minX - 1.5, maxX: maxX + 1.5, minY: minY - 1.5, maxY: maxY + 1.5 },
   };

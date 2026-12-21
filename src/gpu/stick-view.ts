@@ -1,5 +1,6 @@
 // WebGPU stick diagram: ground plane, thick line quads and dot quads, all instanced from two vertex buffers.
-import { COLOR_A, COLOR_B, zoneColor } from '../geometry';
+import { COLOR_A, COLOR_B } from '../geometry';
+import { zoneColor } from '../palette';
 import { CLEAR_COLOR, type GpuContext } from './device';
 import type { GpuView, ModelView } from '../views/view';
 import { dotsShown, focusRadius, linesShown, type StickModel, type StickScene } from '../views/sticks';

@@ -21,12 +21,22 @@
         </div>
       </header>
 
-      <div class="mode-switch" role="group" aria-label="Choose a view">
-        <button id="view-sticks" class="mode" aria-pressed="true">✖ Stick multiplication</button>
-        <button id="view-circle" class="mode" aria-pressed="false">◎ Times-table circle</button>
+      <div class="mode-switch" role="tablist" aria-label="Choose a picture">
+        <button id="view-sticks" class="mode" role="tab" aria-selected="true" aria-controls="stage" title="Stick multiplication">✖ Sticks</button>
+        <button id="view-area" class="mode" role="tab" aria-selected="false" aria-controls="stage" tabindex="-1" title="Area (box) model">▦ Area</button>
+        <button id="view-lattice" class="mode" role="tab" aria-selected="false" aria-controls="stage" tabindex="-1" title="Lattice (gelosia) grid">◫ Lattice</button>
+        <button id="view-circle" class="mode" role="tab" aria-selected="false" aria-controls="stage" tabindex="-1" title="Times-table circle">◎ Circle</button>
       </div>
+      <label class="compare problem-only">Compare side by side with
+        <select id="compare-select">
+          <option value="">— nothing —</option>
+          <option value="sticks">Sticks</option>
+          <option value="area">Area model</option>
+          <option value="lattice">Lattice</option>
+        </select>
+      </label>
 
-      <section class="panel try sticks-only">
+      <section class="panel try problem-only">
         <div class="inputs">
           <label class="num num-a">
             <span>First number</span>
@@ -51,32 +61,31 @@
         </div>
       </section>
 
-      <section class="panel sticks-only">
+      <section class="panel problem-only">
         <h2>Add up the columns</h2>
         <div id="breakdown" aria-live="polite"></div>
-        <p class="muted small">Each colour is a place-value dot count, not necessarily a finished digit. From the right, add the carry; for 10 or more, write the ones digit and carry the rest.</p>
+        <p class="muted small">Each colour is a place value, and its total is not necessarily a finished digit. From the right, add the carry; for 10 or more, write the ones digit and carry the rest. Hover or focus a product in the last row to find it in the picture.</p>
       </section>
 
-      <details class="panel sticks-only" open>
+      <details class="panel problem-only" open>
         <summary><h2>How it works</h2></summary>
-        <ol class="howto">
-          <li><span class="n">1</span><div><b class="ca">First number</b> — each digit becomes a bundle of parallel lines. <em>23 → 2 lines, gap, 3 lines.</em></div></li>
-          <li><span class="n">2</span><div><b class="cb">Second number</b> — draw it the same way, crossing the first.</div></li>
-          <li><span class="n">3</span><div><b>Count crossings</b> — dots of the same colour sit in the same place value.</div></li>
-          <li><span class="n">4</span><div><b>Carry &amp; read</b> — add columns right to left, carrying tens, then read the answer.</div></li>
-        </ol>
+        <div id="how-list"></div>
       </details>
 
-      <details class="panel sticks-only">
+      <details class="panel problem-only">
         <summary><h2>Why does it work?</h2></summary>
-        <p>It's the <b>distributive property</b>, drawn. For 23 × 12:</p>
-        <div class="formula">(20 + 3) × (10 + 2)<br/>= 200 + 40 + 30 + 6<br/>= <span class="z2">2 hundreds</span> + <span class="z1">7 tens</span> + <span class="z0">6 ones</span> = 276</div>
-        <p>When 2 lines cross 3 lines you get 2 × 3 = 6 crossings. Every bundle-meets-bundle region is one of those partial products, and its place value is the sum of the two digits' places.</p>
+        <div id="why-body"></div>
       </details>
 
-      <section class="panel sticks-only">
-        <h2>Dot colours = place value</h2>
+      <section class="panel problem-only">
+        <h2>Colours = place value</h2>
         <div class="legend" id="legend"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="access-heading">
+        <h2 id="access-heading">Accessibility</h2>
+        <label class="check"><input type="checkbox" id="palette-safe" /> Colour-blind-safe colours</label>
+        <p class="muted small">Switches the place-value colours to a palette that stays distinct for the common kinds of colour blindness. Motion follows your system's reduced-motion setting.</p>
       </section>
 
       <section class="panel circle-only" id="circle-controls" aria-labelledby="circle-heading">
@@ -114,21 +123,31 @@
         <p class="muted small">Lines are one pixel wide on purpose, so 10,000 chords stay a single draw call.</p>
       </section>
 
-      <p class="trivia sticks-only"><b>Did you know?</b> Despite the nickname, this isn't how Japanese schools teach multiplication — it's a visual trick that went viral online, related to the "Chinese stick method".</p>
+      <p class="trivia problem-only"><b>Did you know?</b> Despite the nickname, this isn't how Japanese schools teach multiplication — it's a visual trick that went viral online, related to the "Chinese stick method".</p>
     </aside>
 
-    <main class="stage">
-      <canvas id="canvas" aria-label="Animated line multiplication diagram"></canvas>
-      <div id="overlay" class="sticks-only" aria-hidden="true"></div>
-      <button id="btn-home" class="btn camera-home sticks-only" title="Return to the framing camera">Reset view</button>
+    <main class="stage" id="stage" role="tabpanel" aria-labelledby="view-sticks">
+      <div class="pane canvas-pane" id="pane-canvas">
+        <canvas id="canvas" aria-label="Animated line multiplication diagram"></canvas>
+        <div id="overlay" class="sticks-only" aria-hidden="true"></div>
+        <button id="btn-home" class="btn camera-home sticks-only" title="Return to the framing camera">Reset view</button>
+        <p class="drag-hint sticks-only">Drag to orbit · scroll to zoom · hover a cluster of dots</p>
+      </div>
+      <div class="pane grid-pane area-only" id="pane-area">
+        <svg id="area-svg" role="group" aria-label="Area model" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="pane grid-pane lattice-only" id="pane-lattice">
+        <svg id="lattice-svg" role="group" aria-label="Lattice grid" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div id="grid-table" class="sr-only grid-only"></div>
 
       <div class="hud">
-        <div class="equation sticks-only" id="equation" aria-live="polite"></div>
+        <div class="equation problem-only" id="equation" aria-live="polite"></div>
         <div class="equation circle-only" id="circle-readout"></div>
         <div class="renderer-tag" id="renderer-tag"></div>
       </div>
 
-      <div class="quiz-card sticks-only" id="quiz-card" hidden>
+      <div class="quiz-card problem-only" id="quiz-card" hidden>
         <p id="quiz-prompt">What's the answer?</p>
         <form id="quiz-form">
           <input id="quiz-input" type="number" inputmode="numeric" placeholder="Your answer" autocomplete="off" />
@@ -138,9 +157,9 @@
         <p class="quiz-score">Streak: <b id="quiz-streak">0</b></p>
       </div>
 
-      <div class="celebrate sticks-only" id="celebrate" aria-hidden="true"></div>
+      <div class="celebrate problem-only" id="celebrate" aria-hidden="true"></div>
 
-      <section class="lesson sticks-only" aria-label="Lesson">
+      <section class="lesson problem-only" aria-label="Lesson">
         <div class="lesson-progress" id="lesson-progress"></div>
         <div class="lesson-body">
           <h3 id="lesson-title"></h3>
@@ -153,7 +172,6 @@
           <button id="btn-restart" class="icon" aria-label="Restart" title="Restart (R)">↺</button>
         </div>
       </section>
-      <p class="drag-hint sticks-only">Drag to orbit · scroll to zoom</p>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

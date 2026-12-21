@@ -1,5 +1,5 @@
 // Canvas 2D fallback for the times-table circle: the same picture as `vs_circle`, drawn with bucketed strokes.
-import { cssColor } from '../geometry';
+import { cssColor } from '../palette';
 import {
   type CircleState, CIRCLE_MARGIN, MAX_POINTS, circleAlpha, circleColor, circleTurns, clampMultiplier, clampPointCount,
 } from '../circle';

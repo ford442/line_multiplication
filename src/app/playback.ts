@@ -17,8 +17,12 @@ export const approach = (v: number, target: number, step: number) =>
  * Moves `r` one frame of `dt` seconds toward `step`'s target. Lines grow at a fixed rate, dots are counted
  * slower in crowded zones, and the focus spotlight eases exponentially. Returns true once everything is there.
  */
-export const easeToward = (r: Reveal, step: Step, zones: readonly ZoneInfo[], dt: number) => {
+export const easeToward = (r: Reveal, step: Step, zones: readonly ZoneInfo[], dt: number, instant = false) => {
   const t = step.target;
+  if (instant) { // reduced motion: the scene is simply at the step's state
+    Object.assign(r, { revealA: t.revealA, revealB: t.revealB, zonesShown: t.zonesShown, focusAmt: t.focusZone >= 0 ? 1 : 0 });
+    return true;
+  }
   r.revealA = approach(r.revealA, t.revealA, dt / LINE_SECONDS);
   r.revealB = approach(r.revealB, t.revealB, dt / LINE_SECONDS);
   const zc = zones[Math.floor(r.zonesShown)]?.count ?? 1;
@@ -39,9 +43,17 @@ export type PlaybackEvents = {
 
 /**
  * Step engine for one lesson. `maxStep` can hide trailing steps (the quiz hides the answer until solved).
- * `tick` advances the animation and, while playing, moves on once a step has settled and lingered.
+ * `tick` advances the animation and, while playing, moves on once a step has settled and lingered. With
+ * reduced motion a step is shown at once (no easing); the auto-player still waits out its linger time, so
+ * the learner can read before it moves on.
  */
-export const createPlayback = (reveal: Reveal, maxStep: (steps: readonly Step[]) => number, events: PlaybackEvents) => {
+export const createPlayback = (
+  reveal: Reveal,
+  maxStep: (steps: readonly Step[]) => number,
+  events: PlaybackEvents,
+  /** True while the user prefers reduced motion: steps snap into place instead of animating. */
+  reducedMotion: () => boolean = () => false,
+) => {
   let steps: readonly Step[] = [];
   let zones: readonly ZoneInfo[] = [];
   let index = 0;
@@ -107,7 +119,7 @@ export const createPlayback = (reveal: Reveal, maxStep: (steps: readonly Step[])
     tick(dt: number) {
       const step = steps[index];
       if (!step || !(playing || advancing)) return false;
-      const settled = easeToward(reveal, step, zones, dt);
+      const settled = easeToward(reveal, step, zones, dt, reducedMotion());
       if (settled) advancing = false;
       if (playing && settled) {
         settledFor += dt * 1000;

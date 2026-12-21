@@ -1,5 +1,7 @@
 // Quiz mode: a random problem with the answer hidden until the learner types it in.
-import { cssColor, zoneColor, zoneName, type Geometry } from '../geometry';
+import type { Geometry } from '../geometry';
+import { text } from '../lessons';
+import { setHtml } from '../safe-html';
 
 export const randomProblem = (rand: () => number = Math.random): [number, number] => {
   const r = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
@@ -57,14 +59,13 @@ export const createQuiz = (el: QuizElements, host: QuizHost) => {
     const geo = host.geo();
     if (guess === geo.answer) {
       solved = true; streak++;
-      el.feedback.textContent = `✅ Correct! ${geo.a} × ${geo.b} = ${geo.answer}. Press Check for the next one.`;
+      el.feedback.textContent = text().quiz.correct(geo);
       el.feedback.className = 'quiz-feedback good';
       host.goTo(host.lastStep());
     } else {
       streak = 0;
       const z = firstWrongZone(geo.answer, guess, geo.zones.length);
-      el.feedback.innerHTML = `Not quite — check the <b style="color:${cssColor(zoneColor(z))}">${zoneName(z).toLowerCase()}</b> column` +
-        (geo.carries[z]?.carryIn ? ' (remember the carry!)' : '') + '.';
+      setHtml(el.feedback, text().quiz.wrongColumn(geo, z));
       el.feedback.className = 'quiz-feedback bad';
       el.card.classList.remove('shake'); void el.card.offsetWidth; el.card.classList.add('shake');
       host.goTo(3 + z); // show them that column (clamped to the steps the quiz allows)
@@ -87,7 +88,7 @@ export const createQuiz = (el: QuizElements, host: QuizHost) => {
     /** A lesson step was shown; prompt for the answer once every column is counted. */
     onStep(index: number, maxStep: number) {
       if (on && !solved && index === maxStep) {
-        el.feedback.textContent = 'All columns counted — what is the answer?';
+        el.feedback.textContent = text().quiz.allCounted;
         el.input.focus({ preventScroll: true });
       }
     },

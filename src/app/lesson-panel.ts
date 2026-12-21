@@ -1,6 +1,11 @@
-// The lesson's DOM: caption, progress dots, play button, carry breakdown, legend and the answer celebration.
-import { cssColor, zoneName, ZONE_COLORS, type Geometry } from '../geometry';
-import { renderBreakdown, type Step } from '../lesson';
+// The lesson's DOM: caption, progress dots, play button, carry breakdown, legend, "how it works" and
+// "why does it work?", and the answer celebration. All words come from the lesson catalog.
+import type { Geometry } from '../geometry';
+import { type LessonView, type StepText, text } from '../lessons';
+import type { Step } from '../lesson';
+import { cssColor, zoneColor } from '../palette';
+import { setHtml } from '../safe-html';
+import type { Motion } from './motion';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -13,17 +18,27 @@ export type LessonActions = {
   restart(): void;
 };
 
+export type LessonPanelOptions = {
+  /** Reduced motion skips the confetti. */
+  motion?: Motion;
+  /** Fresh markup was rendered that may contain linked-highlight elements. */
+  onRender?: () => void;
+};
+
+/** Keys that belong to a control (tabs, selects, fields) are not lesson shortcuts. */
+const ownsKeys = (el: Element | null) => !!el?.closest('input, select, textarea, [role="tablist"], [contenteditable="true"]');
+
 /**
  * `actions` is read lazily, so the panel can be created before the playback it controls. Keyboard shortcuts
- * (arrows, space, R) apply only while `active()` is true and focus is not in a text field.
+ * (arrows, space, R) apply only while `active()` is true and focus is not in a text field or the view tabs.
  */
-export const createLessonPanel = (actions: () => LessonActions, active: () => boolean) => {
-  const title = $('lesson-title'), text = $('lesson-text'), progress = $('lesson-progress');
+export const createLessonPanel = (actions: () => LessonActions, active: () => boolean, options: LessonPanelOptions = {}) => {
+  const title = $('lesson-title'), caption = $('lesson-text'), progress = $('lesson-progress');
   const play = $('btn-play'), breakdown = $('breakdown'), equation = $('equation'), confetti = $('celebrate');
-  let shownColumns = -1;
+  const how = $('how-list'), why = $('why-body');
+  let shownKey = '';
 
-  $('legend').innerHTML = ZONE_COLORS.slice(0, 6).map((c, z) =>
-    `<span class="legend-item"><i style="background:${cssColor(c)};box-shadow:0 0 10px ${cssColor(c, .7)}"></i>${zoneName(z)}</span>`).join('');
+  setHtml($('legend'), text().legend(6));
 
   const pick = (i: number) => { actions().setPlaying(false); actions().goTo(i); };
   const step = (d: number) => pick(actions().index + d);
@@ -36,38 +51,45 @@ export const createLessonPanel = (actions: () => LessonActions, active: () => bo
   $('btn-restart').addEventListener('click', () => actions().restart());
   play.addEventListener('click', () => actions().toggle());
   window.addEventListener('keydown', e => {
-    if (!active() || (e.target as HTMLElement).tagName === 'INPUT') return;
+    if (!active() || ownsKeys(e.target as Element) || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowRight') step(1);
     else if (e.key === 'ArrowLeft') step(-1);
-    else if (e.key === ' ') { e.preventDefault(); actions().toggle(); }
+    else if (e.key === ' ' && (e.target as Element).tagName !== 'BUTTON') { e.preventDefault(); actions().toggle(); }
     else if (e.key.toLowerCase() === 'r') actions().restart();
   });
 
   const celebrate = () => {
-    confetti.innerHTML = '';
-    for (let i = 0; i < 60; i++) {
-      const s = document.createElement('i');
-      s.style.background = cssColor(ZONE_COLORS[i % 6]!);
-      s.style.left = `${50 + (Math.random() - 0.5) * 30}%`;
-      s.style.setProperty('--dx', `${(Math.random() - 0.5) * 900}px`);
-      s.style.setProperty('--dy', `${-200 - Math.random() * 400}px`);
-      s.style.setProperty('--r', `${Math.random() * 720}deg`);
-      s.style.animationDelay = `${Math.random() * 0.15}s`;
-      confetti.appendChild(s);
+    if (!options.motion?.reduced) {
+      confetti.replaceChildren();
+      for (let i = 0; i < 60; i++) {
+        const s = document.createElement('i');
+        s.style.background = cssColor(zoneColor(i % 6));
+        s.style.left = `${50 + (Math.random() - 0.5) * 30}%`;
+        s.style.setProperty('--dx', `${(Math.random() - 0.5) * 900}px`);
+        s.style.setProperty('--dy', `${-200 - Math.random() * 400}px`);
+        s.style.setProperty('--r', `${Math.random() * 720}deg`);
+        s.style.animationDelay = `${Math.random() * 0.15}s`;
+        confetti.appendChild(s);
+      }
     }
     equation.classList.remove('boom'); void equation.offsetWidth; equation.classList.add('boom');
   };
 
   return {
     setSteps(steps: readonly Step[]) {
-      progress.innerHTML = steps.map((_, i) => `<button data-i="${i}" aria-label="Go to step ${i + 1}"></button>`).join('');
+      progress.replaceChildren(...steps.map((_, i) => {
+        const b = document.createElement('button');
+        b.dataset.i = String(i);
+        b.setAttribute('aria-label', `Go to step ${i + 1}`);
+        return b;
+      }));
     },
-    /** Show step `index`; steps after `maxStep` are disabled (the quiz hides the answer). */
-    showStep(step: Step, index: number, maxStep: number) {
-      title.textContent = step.title;
-      text.innerHTML = step.html;
-      text.classList.remove('fade'); void text.offsetWidth; text.classList.add('fade');
-      shownColumns = -1;
+    /** Show a step's caption; steps after `maxStep` are disabled (the quiz hides the answer). */
+    showStep(content: StepText, index: number, maxStep: number) {
+      title.textContent = content.title;
+      setHtml(caption, content.body);
+      caption.classList.remove('fade'); void caption.offsetWidth; caption.classList.add('fade');
+      shownKey = '';
       progress.querySelectorAll('button').forEach((b, k) => {
         b.classList.toggle('done', k < index);
         b.classList.toggle('cur', k === index);
@@ -79,12 +101,18 @@ export const createLessonPanel = (actions: () => LessonActions, active: () => bo
       play.setAttribute('aria-label', on ? 'Pause' : 'Play');
       play.classList.toggle('on', on);
     },
-    /** The carry table, re-rendered only when the number of counted columns changes. */
-    showColumns(geo: Geometry, columns: number, hideAnswer: boolean) {
-      if (columns === shownColumns) return;
-      shownColumns = columns;
-      breakdown.innerHTML = renderBreakdown(geo, columns, hideAnswer);
+    /** The carry table, re-rendered only when the counted columns, the answer masking or the picture change. */
+    showColumns(geo: Geometry, columns: number, hideAnswer: boolean, view: LessonView) {
+      const key = `${view}|${columns}|${hideAnswer}`;
+      if (key === shownKey) return;
+      shownKey = key;
+      setHtml(breakdown, text().breakdown(geo, { columns, hideAnswer, view }));
+      options.onRender?.();
     },
+    /** Words that depend on the picture shown first, and on the problem. */
+    setHowItWorks(view: LessonView) { setHtml(how, text().howItWorks(view)); },
+    setWhy(geo: Geometry) { setHtml(why, text().why(geo)); options.onRender?.(); },
+    setGridTable(geo: Geometry) { setHtml($('grid-table'), text().gridTable(geo)); },
     celebrate,
   };
 };
