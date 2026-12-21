@@ -1,7 +1,8 @@
 import { cssColor, type Geometry, zoneColor, zoneName } from './geometry';
-import { type Renderer, type SceneState } from './renderer';
+import type { Reveal } from './app/playback';
+import type { ToScreen } from './views/sticks';
 
-export const createLabels = (overlay: HTMLElement, renderer: Renderer) => {
+export const createLabels = (overlay: HTMLElement) => {
   let labels: { el: HTMLElement; x: number; y: number }[] = [];
   let badges: { el: HTMLElement; z: number; x: number; y: number }[] = [];
 
@@ -41,15 +42,15 @@ export const createLabels = (overlay: HTMLElement, renderer: Renderer) => {
     });
   };
 
-  const project = (geo: Geometry, scene: SceneState) => {
+  const project = (geo: Geometry, scene: Reveal, toScreen: ToScreen) => {
     labels.forEach(l => {
-      const p = renderer.toScreen(l.x, l.y);
+      const p = toScreen(l.x, l.y);
       const lineShown = l.el.classList.contains('la') ? scene.revealA : scene.revealB;
       if (p) { l.el.style.left = `${p.x}px`; l.el.style.top = `${p.y}px`; }
       l.el.classList.toggle('show', !!p && lineShown > 0.05);
     });
     badges.forEach(b => {
-      const p = renderer.toScreen(b.x, b.y);
+      const p = toScreen(b.x, b.y);
       if (p) { b.el.style.left = `${p.x}px`; b.el.style.top = `${p.y}px`; }
       const focusing = scene.focusAmt > 0.5;
       const visible = scene.zonesShown >= b.z + 1 && b.z === (focusing ? scene.focusZone : geo.zones.length - 1);

@@ -89,19 +89,35 @@ device is lost on the first frame.
 ├── package.json           # npm scripts and dependencies
 ├── plan.md                # Current status and future work
 ├── src/
-│   ├── circle.test.ts     # Times-table mapping, colour and slider tests
+│   ├── app/
+│   │   ├── stage.ts       # Canvas, backend choice and fallback, resize; routes views to WebGPU or Canvas 2D
+│   │   ├── loop.ts        # One requestAnimationFrame scheduler, rendering on demand
+│   │   ├── playback.ts    # Lesson step engine and scene easing (no DOM)
+│   │   ├── lesson-panel.ts # Lesson caption, progress, breakdown and celebration DOM
+│   │   ├── quiz.ts        # Quiz mode
+│   │   ├── camera.ts      # Orbit and zoom input
+│   │   ├── circle-mode.ts # Times-table circle state, sweep animation and panel
+│   │   ├── view-switch.ts # Sticks / circle switch in the sidebar
+│   │   └── url-state.ts   # Shareable ?a=&b= / ?view=circle URLs
+│   ├── gpu/
+│   │   ├── device.ts      # WebGPU device lifecycle: setup, health check, loss and recovery
+│   │   ├── stick-view.ts  # Ground, line and dot pipelines
+│   │   └── circle-view.ts # Times-table circle pipeline
+│   ├── views/
+│   │   ├── view.ts        # View interface shared by both backends
+│   │   ├── sticks.ts      # Stick scene, precomputed model and camera (no DOM, no GPU)
+│   │   ├── stick-canvas.ts # Canvas 2D stick diagram
+│   │   └── circle-canvas.ts # Canvas 2D times-table circle
 │   ├── circle.ts          # Pure times-table maths mirrored by the circle shader
 │   ├── controls.ts        # Number inputs, equation readout and circle panel
-│   ├── geometry.test.ts   # Geometry, arithmetic and lesson tests
 │   ├── geometry.ts        # Pure digit bundles, intersections and carries
-│   ├── gpu.ts             # WebGPU setup, pipelines and animation scheduling
 │   ├── labels.ts          # Digit and place-value overlay projection
 │   ├── lesson.ts          # Lesson steps and column breakdown
-│   ├── main.ts            # Application, view switch, lesson, circle and camera wiring
+│   ├── main.ts            # Wiring only
 │   ├── math.ts            # Camera matrix and projection math
-│   ├── renderer.ts        # Shared renderer interface, camera and Canvas fallback
 │   ├── shaders.wgsl       # WebGPU shaders: sticks, dots, ground and circle
-│   └── style.css
+│   ├── style.css
+│   └── *.test.ts          # Vitest, next to the module each one covers
 ├── tsconfig.json
 ├── verify_circle.py       # Optional times-table circle checks (WebGPU and fallback)
 ├── verify_setup.py        # Optional browser smoke test
