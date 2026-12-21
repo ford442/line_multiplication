@@ -25,6 +25,7 @@ const installFakeGpu = (plans: Plan[]) => {
     const inert = () => ({ destroy() {}, getBindGroupLayout: () => ({}), createView: () => ({}), width: 0, height: 0 });
     const device = {
       lost,
+      features: new Set<string>(),
       addEventListener() {},
       destroy() { fake.destroyed = true; fake.lose('destroyed'); },
       createShaderModule: () => ({ getCompilationInfo: async () => ({

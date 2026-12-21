@@ -14,8 +14,8 @@ describe('area layout', () => {
   it('splits width by A and height by B into one box per partial product, filling the unit square', () => {
     const geo = buildGeometry(47, 36);
     const L = areaLayout(geo);
-    expect(L.cols.map(c => c.value)).toEqual([40, 7]);
-    expect(L.rows.map(r => r.value)).toEqual([30, 6]);
+    expect(L.cols.map(c => c.label)).toEqual(['40', '7']);
+    expect(L.rows.map(r => r.label)).toEqual(['30', '6']);
     expect(L.cols.reduce((s, c) => s + c.size, 0)).toBeCloseTo(1);
     expect(L.cells).toHaveLength(4);
     expect(L.cells.reduce((s, c) => s + c.w * c.h, 0)).toBeCloseTo(1);

@@ -13,6 +13,30 @@ mode. Drag to orbit, scroll to zoom, and use Reset view or double-click to
 reframe. The arrow keys, Space, and R control the lesson. Problems can be
 shared using `?a=25&b=25`; older `#47x36` links also work.
 
+## Multiplication is a convolution
+
+Each colour of dots counts the digit pairs whose places add up to that colour's
+place: the crossing picture is a convolution, and carrying is a separate step.
+The **Multiply** menu uses that to multiply more than whole numbers:
+
+- **Whole numbers** from 1 to 9,999, the original lesson.
+- **Another base** (2 to 16): digits above 9 are written as letters, and a place
+  carries when it reaches the base (`?mode=base&radix=2&a=1011&b=110`).
+- **Polynomials** with up to 6 terms and coefficients 0 to 15, typed as
+  `2x^2 + 3x + 1` or `2,3,1`. Nothing carries: each colour's count is a
+  coefficient of the product (`?mode=poly&a=2,3,1&b=1,4`).
+- **Long numbers** of up to 200 digits, checked against JavaScript BigInt
+  (`?mode=big&a=…&b=…`; try π × e to 100 digits). With WebGPU every dot is drawn
+  up to 2 million dots; beyond that, and above 20,000 dots on Canvas 2D, each
+  digit pair is drawn as one shaded patch, and a note under the picture says so.
+  The lesson counts every place in one sweep, and the area model and lattice,
+  which need a box per digit pair, are available up to 144 pairs.
+
+Add `?perf` to any link to record build and frame timings in
+`window.__perf` (and the GPU pass time where the browser offers
+`timestamp-query`); `verify_perf.py` collects them. The measurements and the
+decision to keep the geometry on the CPU are in `plan.md`.
+
 ## Four ways to see one product
 
 The tabs at the top of the sidebar switch pictures: **Sticks**, **Area**,
@@ -90,6 +114,10 @@ screenshots alone do not verify rendering correctness.
 For the CI browser checks, install `playwright==1.66.1` and its Chromium,
 run `npm run build` and `npm run preview`, then run `python verify_e2e.py`.
 Set `E2E_RENDERER` to `webgpu` or `canvas` to run a single renderer lane.
+`python verify_perf.py`, against the same preview, prints geometry, upload,
+frame and GPU times for 4 to 200 digit problems on both renderers and checks
+each answer against Python's integers (`PERF_RENDERER`, `PERF_SECONDS`,
+`PERF_JSON`).
 `python verify_circle.py` checks the times-table circle against the real page:
 one WebGPU device across view switches, the 16-byte uniform, one draw of
 `pointCount * 2` vertices, `aspect` on resize, device-loss recovery in both views
@@ -125,13 +153,16 @@ device is lost on the first frame.
 │   │   ├── motion.ts      # prefers-reduced-motion
 │   │   ├── palette-setting.ts # Opt-in colour-blind-safe palette checkbox
 │   │   ├── quiz.ts        # Quiz mode
+│   │   ├── perf.ts        # Opt-in ?perf timings (window.__perf)
+│   │   ├── drawing-note.ts # Note under the picture when dots are drawn as patches
 │   │   ├── camera.ts      # Orbit and zoom input
 │   │   ├── circle-mode.ts # Times-table circle state, sweep animation and panel
 │   │   ├── view-switch.ts # View tabs and the side-by-side comparison
 │   │   └── url-state.ts   # Shareable ?a=&b= / ?view= / ?compare= / circle URLs
 │   ├── gpu/
 │   │   ├── device.ts      # WebGPU device lifecycle: setup, health check, loss and recovery
-│   │   ├── stick-view.ts  # Ground, line and dot pipelines
+│   │   ├── stick-view.ts  # Ground, line, dot and patch pipelines
+│   │   ├── timer.ts       # timestamp-query GPU pass timer (profiling only)
 │   │   └── circle-view.ts # Times-table circle pipeline
 │   ├── views/
 │   │   ├── view.ts        # View interface shared by both backends
@@ -143,7 +174,8 @@ device is lost on the first frame.
 │   │   └── circle-canvas.ts # Canvas 2D times-table circle
 │   ├── circle.ts          # Pure times-table maths mirrored by the circle shader
 │   ├── controls.ts        # Number inputs, equation readout and circle panel
-│   ├── geometry.ts        # Pure digit bundles, intersections and carries
+│   ├── convolution.ts     # Modes, limits, digits, convolution, carrying, parsing and formatting
+│   ├── geometry.ts        # Pure digit bundles, closed-form dot clusters and carries
 │   ├── labels.ts          # Digit and place-value overlay projection
 │   ├── lesson.ts          # Lesson timeline: typed steps, targets, durations (no copy)
 │   ├── lessons/           # Lesson content: schema.ts (typed catalog), en.ts (English), index.ts
@@ -152,11 +184,13 @@ device is lost on the first frame.
 │   ├── safe-html.ts       # html`` tag: escapes every interpolation; the only innerHTML path
 │   ├── main.ts            # Wiring only
 │   ├── math.ts            # Camera matrix and projection math
-│   ├── shaders.wgsl       # WebGPU shaders: sticks, dots, ground and circle
+│   ├── shaders.wgsl       # WebGPU shaders: sticks, dots, patches, ground and circle
 │   ├── style.css
 │   └── *.test.ts          # Vitest, next to the module each one covers
 ├── tsconfig.json
 ├── verify_circle.py       # Optional times-table circle checks (WebGPU and fallback)
+├── verify_e2e.py          # Production-preview browser checks for both renderers
+├── verify_perf.py         # Profiling harness: build and frame times against digit count
 ├── verify_setup.py        # Optional browser smoke test
 ├── verify_visualization.py # Optional visualization checks
 └── vite.config.ts         # Production base path

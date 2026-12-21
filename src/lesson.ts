@@ -19,7 +19,14 @@ export type Step = {
   duration: number;    // ms the auto-player lingers
   /** number of carry columns visible in the breakdown table */
   columns: number;
+  /** Counting speed in places per second; unset, each place takes longer the more dots it has. */
+  zoneRate?: number;
 };
+
+/** Up to this many places the lesson counts one place per step; beyond it, every place in one sweep. */
+export const STEP_PER_ZONE_LIMIT = 16;
+/** How long the one-sweep count takes, in seconds, however many places there are. */
+const SWEEP_SECONDS = 6;
 
 /** The same steps drive every view: the sticks, the area model and the lattice reveal on one timeline. */
 export const buildSteps = (g: Geometry): Step[] => {
@@ -30,18 +37,28 @@ export const buildSteps = (g: Geometry): Step[] => {
   steps.push({ spec: { kind: 'challenge' }, target: { ...base }, duration: 2200, columns: 0 });
   steps.push({ spec: { kind: 'draw-a' }, target: { ...base, revealA: 1 }, duration: 3200, columns: 0 });
   steps.push({ spec: { kind: 'draw-b' }, target: { ...base, revealA: 1, revealB: 1 }, duration: 3200, columns: 0 });
-  g.carries.forEach((c, z) => {
+  // Many places sweep at a fixed total time, also when the learner jumps straight to the answer.
+  const sweep = Z > STEP_PER_ZONE_LIMIT ? { zoneRate: Z / SWEEP_SECONDS } : {};
+  if (Z > STEP_PER_ZONE_LIMIT) {
     steps.push({
-      spec: { kind: 'count', zone: z },
-      target: { ...base, revealA: 1, revealB: 1, zonesShown: z + 1, focusZone: z },
-      duration: 2600 + Math.min(c.count, 30) * 90,
-      columns: z + 1,
+      spec: { kind: 'count-all' },
+      target: { ...base, revealA: 1, revealB: 1, zonesShown: Z },
+      duration: 4000, columns: Z, ...sweep,
     });
-  });
+  } else {
+    g.carries.forEach((c, z) => {
+      steps.push({
+        spec: { kind: 'count', zone: z },
+        target: { ...base, revealA: 1, revealB: 1, zonesShown: z + 1, focusZone: z },
+        duration: 2600 + Math.min(c.count, 30) * 90,
+        columns: z + 1,
+      });
+    });
+  }
   steps.push({
     spec: { kind: 'answer' },
     target: { revealA: 1, revealB: 1, zonesShown: Z, focusZone: -1, showAnswer: true },
-    duration: 4000, columns: Z,
+    duration: 4000, columns: Z, ...sweep,
   });
   return steps;
 };

@@ -45,7 +45,7 @@ describe('quiz mode', () => {
     expect(quiz.active).toBe(true);
     expect(quiz.hidesAnswer).toBe(true);
     expect(host.newProblem).toHaveBeenCalledTimes(1);
-    answer(String(geo().answer + 10));
+    answer(String(geo().answer + 10n));
     expect(el.feedback.textContent).toContain('Not quite');
     expect(el.feedback.textContent).toContain('tens');
     expect(host.goTo).toHaveBeenLastCalledWith(4);

@@ -29,16 +29,21 @@ export type StageEvents = {
   onCanvas: (canvas: HTMLCanvasElement) => void;
 };
 
+export type StageOptions = {
+  /** Profiling: ask for `timestamp-query` and report the stick pass's GPU time (ms). */
+  onGpuTime?: (ms: number) => void;
+};
+
 const MAX_DPR = 2;
 const dprNow = () => Math.min(window.devicePixelRatio || 1, MAX_DPR);
 
-export const createStage = async (initial: HTMLCanvasElement, events: StageEvents): Promise<Stage> => {
+export const createStage = async (initial: HTMLCanvasElement, events: StageEvents, options: StageOptions = {}): Promise<Stage> => {
   let canvas = initial;
   let kind: StageKind = 'webgpu';
   let gpu: GpuDevice | null = null;
   let surface: Canvas2DSurface | null = null;
   let model: StickModel | null = null;
-  const gpuSticks = createGpuStickView(), gpuCircle = createGpuCircleView();
+  const gpuSticks = createGpuStickView({ onGpuTime: options.onGpuTime }), gpuCircle = createGpuCircleView();
   let sticks: ModelView<StickModel, StickScene> = gpuSticks;
   let circle: View<CircleState> = gpuCircle;
   /** The view whose picture the canvas shows now; anything else must invalidate before it draws. */
@@ -101,6 +106,7 @@ export const createStage = async (initial: HTMLCanvasElement, events: StageEvent
   try {
     gpu = await createGpuDevice(canvas, {
       shader,
+      optionalFeatures: options.onGpuTime ? ['timestamp-query'] : [],
       clients: [gpuSticks, gpuCircle],
       onRestored: () => { shown = null; resize(); events.onChange(kind); },
       onUnrecoverable: useCanvas2D,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGeometry, computeCarries, DIGIT_SPACING, LINE_SPACING } from './geometry';
+import { buildGeometry, computeCarries, DIGIT_SPACING, LINE_SPACING, listDots } from './geometry';
 import { buildSteps, captionFor, renderBreakdown } from './lesson';
 
 describe('line multiplication geometry', () => {
@@ -12,10 +12,10 @@ describe('line multiplication geometry', () => {
   ])('$a × $b counts dots and writes $answer', ({ a, b, counts, digits, answer }) => {
     const g = buildGeometry(a, b);
     expect(g.zones.map(z => z.count)).toEqual(counts);
-    expect(counts.map((_, z) => g.dots.filter(d => d.zone === z).length)).toEqual(counts);
+    expect(counts.map((_, z) => listDots(g).filter(d => d.zone === z).length)).toEqual(counts);
     expect(g.digitsWritten).toEqual(digits);
-    expect(g.answer).toBe(answer);
-    expect(g.product).toBe(answer);
+    expect(g.answer).toBe(BigInt(answer));
+    expect(g.product).toBe(BigInt(answer));
   });
 
   it('builds the 12 × 3 diagram from its digit bundles', () => {
@@ -23,7 +23,8 @@ describe('line multiplication geometry', () => {
     expect(g.lines.filter(l => l.set === 0).map(l => l.power)).toEqual([1, 0, 0]);
     expect(g.lines.filter(l => l.set === 1).map(l => l.power)).toEqual([0, 0, 0]);
     expect(g.labels.map(l => [l.type, l.text])).toEqual([['A', '1'], ['A', '2'], ['B', '3']]);
-    expect(g.dots).toHaveLength(9);
+    expect(listDots(g)).toHaveLength(9);
+    expect(g.dotCount).toBe(9);
     expect(g.zones.map(z => z.count)).toEqual([6, 3]);
   });
 
@@ -60,7 +61,7 @@ describe('line multiplication geometry', () => {
   it('preserves a leading carry and internal zero digits', () => {
     for (const [a, b] of [[9, 9], [9999, 9999], [1000, 1000], [9999, 1001], [9090, 9090]] as const) {
       const g = buildGeometry(a, b);
-      expect(g.answer).toBe(a * b);
+      expect(g.answer).toBe(BigInt(a * b));
       expect(g.digitsWritten.join('')).toBe(String(a * b));
     }
     const g = buildGeometry(99, 99);

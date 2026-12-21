@@ -104,6 +104,34 @@ struct DOut { @builtin(position) pos: vec4<f32>, @location(0) color: vec3<f32>, 
   return vec4(c, cover * in.k.x);
 }
 
+// ---- patches: one per cluster when a picture has more dots than the budget (see DOT_BUDGET in sticks.ts).
+// A cluster's dots fill a rectangle in (A offset, B offset) space, which is the ground rotated by 45°; the patch
+// covers it and is shaded by density, revealed with its zone like the dots it stands for.
+struct PIn {
+  @location(0) c: vec2<f32>, @location(1) half: vec2<f32>, // centre; half extent along A's and B's offsets
+  @location(2) color: vec3<f32>, @location(3) zone: f32,
+};
+struct POut { @builtin(position) pos: vec4<f32>, @location(0) color: vec3<f32>, @location(1) q: vec2<f32>, @location(2) a: f32 };
+@vertex fn vs_patches(@builtin(vertex_index) i: u32, p: PIn) -> POut {
+  let t = clamp(u.p0.z - p.zone, 0.0, 1.0);
+  let q = quad(i);
+  let off = q * p.half;
+  let w = p.c + vec2(off.x + off.y, off.x - off.y) * 0.70710678;
+  let focused = abs(p.zone - u.p1.x) < 0.5;
+  var o: POut;
+  o.pos = u.viewProj * vec4(w.x, 0.06, w.y, 1.0);
+  o.color = p.color;
+  o.q = q;
+  o.a = t * mix(1.0, select(0.35, 1.0, focused), u.p1.y);
+  if (t <= 0.0) { o.pos = vec4(0.0, 0.0, -2.0, 1.0); }
+  return o;
+}
+@fragment fn fs_patches(in: POut) -> @location(0) vec4<f32> {
+  let edge = max(abs(in.q.x), abs(in.q.y));
+  let fill = 0.55 + 0.45 * (1.0 - smoothstep(0.75, 1.0, edge));
+  return vec4(in.color * (0.8 + 0.4 * (1.0 - edge)), fill * in.a);   // straight alpha
+}
+
 // ---- times-table circle: 1px line-list, no vertex buffer, no CPU positions.
 // Vertex 2i is the start of segment i (point i); vertex 2i+1 is its end, point (i * multiplier) mod pointCount.
 // Constants marked "mirrored" are duplicated in src/circle.ts for the Canvas 2D fallback.

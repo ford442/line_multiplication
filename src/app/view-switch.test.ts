@@ -10,7 +10,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ get matches() { return wide; }, addEventListener: (_: string, fn: () => void) => mqListeners.push(fn) }));
   document.body.removeAttribute('data-view'); document.body.removeAttribute('data-shown');
   document.body.innerHTML = `
-    <div role="tablist">${['sticks', 'area', 'lattice', 'circle'].map(v => `<button id="view-${v}" role="tab"></button>`).join('')}</div>
+    <div role="tablist">${['sticks', 'area', 'lattice', 'circle'].map(v => `<button id="view-${v}" role="tab" title="${v} view"></button>`).join('')}</div>
     <select id="compare-select"><option value="">none</option><option value="sticks">s</option><option value="area">a</option><option value="lattice">l</option></select>
     <main id="stage"></main><div id="pane-canvas"></div><div id="pane-area"></div><div id="pane-lattice"></div>`;
 });
@@ -104,5 +104,35 @@ describe('compare side by side', () => {
     expect(views.current).toBe('area');
     expect(views.compare).toBeNull();
     expect(changes).toHaveLength(n);
+  });
+});
+
+describe('unavailable views', () => {
+  it('disables a tab with its reason, ignores clicks on it and skips it with the arrow keys', () => {
+    const { views, changes } = setup();
+    views.setAvailability({ area: 'Too many digits for the area model.' });
+    expect(tab('area').getAttribute('aria-disabled')).toBe('true');
+    expect(tab('area').getAttribute('title')).toBe('Too many digits for the area model.');
+    expect(views.isAvailable('area')).toBe(false);
+    tab('area').click();
+    expect(views.current).toBe('sticks');
+    tab('sticks').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(views.current).toBe('lattice');
+    expect((document.querySelector('#compare-select option[value="area"]') as HTMLOptionElement).disabled).toBe(true);
+    changes.length = 0;
+    views.setAvailability({});
+    expect(tab('area').hasAttribute('aria-disabled')).toBe(false);
+    expect(tab('area').getAttribute('title')).toBe('area view');
+    expect(changes).toEqual([]);
+  });
+
+  it('falls back to the sticks when the view on screen becomes unavailable', () => {
+    const { views, changes } = setup();
+    tab('lattice').click();
+    changes.length = 0;
+    views.setAvailability({ lattice: 'Polynomials have no lattice.' });
+    expect(views.current).toBe('sticks');
+    expect(document.body.dataset.shown).toBe('sticks');
+    expect(changes).toEqual([{ view: 'sticks', compare: null }]);
   });
 });

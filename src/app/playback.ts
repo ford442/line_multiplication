@@ -26,7 +26,7 @@ export const easeToward = (r: Reveal, step: Step, zones: readonly ZoneInfo[], dt
   r.revealA = approach(r.revealA, t.revealA, dt / LINE_SECONDS);
   r.revealB = approach(r.revealB, t.revealB, dt / LINE_SECONDS);
   const zc = zones[Math.floor(r.zonesShown)]?.count ?? 1;
-  r.zonesShown = approach(r.zonesShown, t.zonesShown, dt / (0.5 + Math.min(zc, 30) * 0.06));
+  r.zonesShown = approach(r.zonesShown, t.zonesShown, step.zoneRate ? dt * step.zoneRate : dt / (0.5 + Math.min(zc, 30) * 0.06));
   const focusTarget = t.focusZone >= 0 ? 1 : 0;
   r.focusAmt += (focusTarget - r.focusAmt) * Math.min(dt * 5, 1);
   if (Math.abs(r.focusAmt - focusTarget) < 0.01) r.focusAmt = focusTarget;

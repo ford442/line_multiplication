@@ -9,7 +9,7 @@ let active: Catalog = en;
 export const text = (): Catalog => active;
 export const useCatalog = (catalog: Catalog) => { active = catalog; };
 
-export const zoneName = (z: number) => active.zoneName(z);
+export const zoneName = (z: number, radix: number | null = 10) => active.zoneName(z, radix);
 
 /** Caption for one step in one view. */
 export const stepText = (spec: StepSpec, ctx: LessonContext): StepText =>

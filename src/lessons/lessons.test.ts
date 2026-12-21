@@ -8,7 +8,7 @@ import { stepText, text, useCatalog, type Catalog, type LessonView, type StepKin
 
 const VIEWS: LessonView[] = ['sticks', 'area', 'lattice'];
 const PROBLEMS: [number, number][] = [[47, 36], [23, 12], [105, 24], [10, 10], [9, 9], [999, 999], [1234, 5678], [7, 4321]];
-const KINDS: StepKind[] = ['challenge', 'draw-a', 'draw-b', 'count', 'answer'];
+const KINDS: StepKind[] = ['challenge', 'draw-a', 'draw-b', 'count', 'count-all', 'answer'];
 const ALLOWED_TAGS = new Set(['B', 'SPAN', 'EM', 'BR', 'BUTTON', 'TABLE', 'TR', 'TD', 'TH', 'TBODY', 'THEAD', 'CAPTION', 'DIV', 'P', 'OL', 'LI', 'I']);
 
 afterEach(() => useCatalog(en));

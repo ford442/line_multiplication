@@ -29,9 +29,11 @@ export const stripLabel = (z: number, cols: number, rows: number): StripLabel =>
 
 export const latticeLayout = (geo: Geometry): LatticeLayout => {
   const cols = geo.digitsA.length, rows = geo.digitsB.length;
+  const radix = geo.radix ?? 10;
+  // In base b a box's two digits are its b's and its ones: (b − 1)² < b² always fits.
   const boxes = geo.partials.map(p => ({
     id: p.id, zone: p.zone, ia: p.ia, ib: p.ib, x: p.ia * CELL, y: p.ib * CELL,
-    tens: Math.floor(p.count / 10), ones: p.count % 10,
+    tens: Math.floor(p.count / radix), ones: p.count % radix,
   }));
   return {
     cols, rows, boxes,

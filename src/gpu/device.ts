@@ -20,6 +20,8 @@ export type GpuContext = {
   /** The whole of shaders.wgsl, compiled once per device and shared by every view's pipelines. */
   module: GPUShaderModule;
   depthFormat: GPUTextureFormat;
+  /** Whether the device has `timestamp-query` (only requested for profiling). */
+  timestamps: boolean;
   /** Depth attachment sized to the canvas backing store; recreated only when that size changes. */
   depthView(): GPUTextureView;
 };
@@ -39,6 +41,8 @@ export type GpuDevice = {
 
 export type DeviceOptions = {
   shader: string;
+  /** Features to enable when the adapter has them (profiling asks for `timestamp-query`); never required. */
+  optionalFeatures?: readonly GPUFeatureName[];
   clients: readonly GpuClient[];
   /** A replacement device was adopted after a loss; the picture must be redrawn. */
   onRestored: () => void;
@@ -48,7 +52,7 @@ export type DeviceOptions = {
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-const requestDevice = async (): Promise<GPUDevice | null> => {
+const requestDevice = async (optional: readonly GPUFeatureName[] = []): Promise<GPUDevice | null> => {
   if (!navigator.gpu) return null;
   // powerPreference is only a hint; some adapters refuse it, so retry without options.
   const adapter = (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))
@@ -56,8 +60,10 @@ const requestDevice = async (): Promise<GPUDevice | null> => {
   if (!adapter) return null;
   const info = adapter.info;
   if (info) console.info(`WebGPU adapter: ${[info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' · ') || 'unknown'}`);
-  // No requiredFeatures or requiredLimits: every view fits the defaults, which keeps the most adapters usable.
-  return adapter.requestDevice({ label: 'stage device' });
+  // No required limits and, by default, no features: every view fits the defaults, which keeps the most
+  // adapters usable. Optional features are only asked for when this adapter has them.
+  const requiredFeatures = optional.length ? optional.filter(f => adapter.features.has(f)) : [];
+  return adapter.requestDevice({ label: 'stage device', ...(requiredFeatures.length ? { requiredFeatures } : {}) });
 };
 
 /** Submits one clear pass and returns a description of what went wrong, or null if the device is usable. */
@@ -104,7 +110,7 @@ type SetupFailure = 'unavailable' | 'unhealthy';
  * Canvas 2D. A rejected device is destroyed after its clients are unmounted.
  */
 const setup = async (canvas: HTMLCanvasElement, opts: DeviceOptions): Promise<GPUDevice | SetupFailure> => {
-  const device = await requestDevice();
+  const device = await requestDevice(opts.optionalFeatures);
   if (!device) return 'unavailable';
   let mounted = false;
   const fail = (...msg: unknown[]) => {
@@ -141,7 +147,7 @@ const setup = async (canvas: HTMLCanvasElement, opts: DeviceOptions): Promise<GP
   let depthTex: GPUTexture | null = null;
   let depthView: GPUTextureView | null = null;
   const gpu: GpuContext = {
-    device, context, canvas, format, module, depthFormat: DEPTH_FORMAT,
+    device, context, canvas, format, module, depthFormat: DEPTH_FORMAT, timestamps: device.features.has('timestamp-query'),
     depthView() {
       const w = Math.max(canvas.width, 1), h = Math.max(canvas.height, 1);
       if (!depthTex || !depthView || depthTex.width !== w || depthTex.height !== h) {

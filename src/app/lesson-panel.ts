@@ -8,6 +8,8 @@ import { setHtml } from '../safe-html';
 import type { Motion } from './motion';
 
 const $ = (id: string) => document.getElementById(id)!;
+/** At most this many re-renders of the carry table while a sweep counts every place. */
+const BREAKDOWN_STEPS = 24;
 
 /** What the panel's buttons and keys drive (the playback engine). */
 export type LessonActions = {
@@ -38,7 +40,8 @@ export const createLessonPanel = (actions: () => LessonActions, active: () => bo
   const how = $('how-list'), why = $('why-body');
   let shownKey = '';
 
-  setHtml($('legend'), text().legend(6));
+  const legend = $('legend');
+  setHtml(legend, text().legend(6));
 
   const pick = (i: number) => { actions().setPlaying(false); actions().goTo(i); };
   const step = (d: number) => pick(actions().index + d);
@@ -103,6 +106,9 @@ export const createLessonPanel = (actions: () => LessonActions, active: () => bo
     },
     /** The carry table, re-rendered only when the counted columns, the answer masking or the picture change. */
     showColumns(geo: Geometry, columns: number, hideAnswer: boolean, view: LessonView) {
+      // A one-sweep count over hundreds of places would rebuild the table every frame: step it instead.
+      const Z = geo.zones.length, every = Math.ceil(Z / BREAKDOWN_STEPS);
+      if (every > 1 && columns < Z) columns -= columns % every;
       const key = `${view}|${columns}|${hideAnswer}`;
       if (key === shownKey) return;
       shownKey = key;
@@ -111,7 +117,8 @@ export const createLessonPanel = (actions: () => LessonActions, active: () => bo
     },
     /** Words that depend on the picture shown first, and on the problem. */
     setHowItWorks(view: LessonView) { setHtml(how, text().howItWorks(view)); },
-    setWhy(geo: Geometry) { setHtml(why, text().why(geo)); options.onRender?.(); },
+    /** Words that depend on the problem: "why does it work?" and the place names of the colour legend. */
+    setWhy(geo: Geometry) { setHtml(why, text().why(geo)); setHtml(legend, text().legend(6, geo.radix)); options.onRender?.(); },
     setGridTable(geo: Geometry) { setHtml($('grid-table'), text().gridTable(geo)); },
     celebrate,
   };
