@@ -10,6 +10,19 @@ afterEach(() => {
 });
 
 describe('number controls', () => {
+  it('reports preset clicks and highlights the preset matching the current problem', () => {
+    const presets = ['12x3', '47x36'].map(p => { const b = document.createElement('button'); b.dataset.p = p; return b; });
+    const change = vi.fn();
+    const controls = createNumberControls(document.createElement('input'), document.createElement('input'),
+      document.createElement('div'), change, presets);
+    presets[1]!.click();
+    expect(change).toHaveBeenCalledExactlyOnceWith(47, 36);
+    controls.setValues(47, 36);
+    expect(presets.map(b => b.classList.contains('active'))).toEqual([false, true]);
+    controls.setValues(5, 5);
+    expect(presets.map(b => b.classList.contains('active'))).toEqual([false, false]);
+  });
+
   it('debounces edits, rejects incomplete input and cancels pending edits on setValues', () => {
     vi.useFakeTimers();
     const a = document.createElement('input');

@@ -23,6 +23,20 @@
 - [x] Controls: multiplier and point count (slider plus exact number), presets,
   animate and speed. Shareable as `?view=circle&m=51&n=2000`.
 
+## Shipped: foundation (#26)
+
+- [x] `View` interface with a WebGPU and a Canvas 2D implementation per view;
+  `src/app/stage.ts` routes to the active backend.
+- [x] `src/gpu/device.ts` owns the device lifecycle and knows nothing about
+  views; one device is shared by both views and survives view switches.
+- [x] Every device loss, including one during the first setup, ends in a
+  rebuilt device or Canvas 2D.
+- [x] Render on demand: frames only while animating, dragging or after a
+  state change; nothing while the page is hidden.
+- [x] `main.ts` is wiring; playback, quiz, camera, URL state and the lesson
+  panel are separate modules. No per-frame scans or array allocations in
+  `render()`; uniform layouts are tested against the WGSL.
+
 ## Future
 
 - [ ] Strokes are 1px on purpose, so 10,000 segments stay one draw call. If

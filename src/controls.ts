@@ -6,6 +6,8 @@ export const createNumberControls = (
   inputB: HTMLInputElement,
   equation: HTMLElement,
   onChange: (a: number, b: number) => void,
+  /** Problem presets: buttons with `data-p="AxB"`. Clicking one reports it; the matching one is highlighted. */
+  presets: readonly HTMLButtonElement[] = [],
 ) => {
   let debounce = 0;
   const fromInputs = () => {
@@ -17,11 +19,16 @@ export const createNumberControls = (
   };
   inputA.addEventListener('input', fromInputs);
   inputB.addEventListener('input', fromInputs);
+  presets.forEach(btn => btn.addEventListener('click', () => {
+    const [a, b] = (btn.dataset.p ?? '').split('x').map(Number);
+    if (a && b) onChange(a, b);
+  }));
 
   return {
     setValues(a: number, b: number) {
       clearTimeout(debounce);
       inputA.value = String(a); inputB.value = String(b);
+      presets.forEach(btn => btn.classList.toggle('active', btn.dataset.p === `${a}x${b}`));
     },
     renderEquation(geo: Geometry, showAnswer: boolean) {
       equation.innerHTML =

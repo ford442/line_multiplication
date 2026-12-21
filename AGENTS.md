@@ -19,8 +19,10 @@ rebuilds the stick diagram, and switching views never recreates the device.
 - The circle has no CPU geometry. `vs_circle` derives every position and colour
   from `@builtin(vertex_index)` and one 16-byte uniform (`struct C`: f32
   multiplier, u32 pointCount, f32 aspect, f32 phase), drawn as a `line-list`
-  with `pointCount * 2` vertices. Keep `struct C` aligned with `circleBytes` in
-  `src/gpu.ts`, and write it only when a value changed. Strokes are 1px by
+  with `pointCount * 2` vertices. Keep `struct C` aligned with `CIRCLE_UNIFORM` in
+  `src/gpu/circle-view.ts` (and `struct U` with `STICK_UNIFORM` in
+  `src/gpu/stick-view.ts`; `src/gpu/layout.test.ts` checks both against the
+  WGSL), and write it only when a value changed. Strokes are 1px by
   design; do not expand them into quads without profiling a real need.
 - Constants marked `mirrored` in `src/shaders.wgsl` (margin, hue sweep, alpha
   law) are duplicated in `src/circle.ts` for the Canvas 2D fallback. Change
@@ -33,16 +35,29 @@ rebuilds the stick diagram, and switching views never recreates the device.
 
 ## Layout and commands
 
-- `src/main.ts` wires application state, the view switch (`body[data-view]`
-  shows `.sticks-only` or `.circle-only` elements), lesson playback, circle
-  animation and camera controls.
-- `src/gpu.ts` owns WebGPU setup, pipelines, depth texture and frame scheduling;
-  `src/renderer.ts` owns shared camera logic and the Canvas fallback.
-- `src/geometry.ts` is DOM- and GPU-independent; `src/circle.ts` is the same
-  for the times-table circle (limits, the point mapping that `vs_circle`
-  mirrors, colour and slider helpers). `src/lesson.ts` builds the lesson;
-  `src/labels.ts` projects overlays; `src/controls.ts` handles number inputs,
-  the equation and the circle panel. `src/math.ts` supplies projection math.
+- `src/main.ts` is wiring only: it connects the modules below and holds the
+  frame function. Keep logic out of it. `src/app/view-switch.ts` is the view
+  switch (`body[data-view]` shows `.sticks-only` or `.circle-only` elements).
+- `src/app/stage.ts` owns the canvas: it tries WebGPU, falls back to Canvas 2D
+  (swapping in a fresh canvas), sizes the backing store, and routes each view's
+  calls to the active backend. `src/app/loop.ts` is the only
+  requestAnimationFrame scheduler and renders on demand: call `redraw()` after
+  any state change, and return true from the frame only while animating.
+- `src/gpu/device.ts` owns the WebGPU device lifecycle (request, configure,
+  shader compile, first-frame health check, loss and recovery, shared depth)
+  and knows nothing about views. Views are `GpuClient`s: they create pipelines
+  in `mount` on every adopted device and drop them in `unmount`. One device is
+  shared by all views; never recreate it on a view switch.
+- `src/views/view.ts` is the `View` interface each picture implements twice:
+  `src/gpu/*-view.ts` for WebGPU and `src/views/*-canvas.ts` for Canvas 2D.
+  Keep `render()` free of per-frame scans and array allocations; precompute in
+  `setModel` (see `stickModel` in `src/views/sticks.ts`).
+- `src/geometry.ts`, `src/views/sticks.ts`, `src/app/playback.ts` and
+  `src/circle.ts` are DOM- and GPU-independent. `src/lesson.ts` builds the
+  lesson; `src/labels.ts` projects overlays; `src/controls.ts` handles number
+  inputs, the equation and the circle panel; `src/app/` holds the quiz,
+  camera input, lesson panel, circle mode and URL state. `src/math.ts`
+  supplies projection math.
 - `npm run dev` starts Vite, `npm test` runs Vitest, `npm run typecheck` checks
   TypeScript, and `npm run build` typechecks and bundles (not linting).
 - `vite.config.ts` sets the production base to `/line-multiplication/`.
