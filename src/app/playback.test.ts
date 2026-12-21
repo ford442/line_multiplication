@@ -94,3 +94,38 @@ describe('playback', () => {
     expect(reveal.revealA).toBe(0);
   });
 });
+
+describe('reduced motion', () => {
+  it('snaps a step into place instead of easing', () => {
+    const { geo, steps } = setup();
+    const r = blank();
+    const step = steps[4]!; // count zone 1
+    expect(easeToward(r, step, geo.zones, 1 / 60, true)).toBe(true);
+    expect(r).toMatchObject({ revealA: 1, revealB: 1, zonesShown: 2, focusAmt: 1 });
+    expect(easeToward(r, steps[0]!, geo.zones, 1 / 60, true)).toBe(true);
+    expect(r).toMatchObject({ revealA: 0, revealB: 0, zonesShown: 0, focusAmt: 0 });
+  });
+
+  it('shows each step in one frame, then still waits out the linger before advancing', () => {
+    const geo = buildGeometry(47, 36);
+    const steps = buildSteps(geo);
+    const reveal = blank();
+    const onStep = vi.fn();
+    let reduced = true;
+    const pb = createPlayback(reveal, s => s.length - 1, { onStep, onPlaying: vi.fn() }, () => reduced);
+    pb.load(steps, geo.zones, true);
+    expect(pb.tick(1 / 60)).toBe(true);
+    expect(reveal.revealA).toBe(0);              // step 0 target
+    let frames = 0;
+    while (pb.index === 0 && frames++ < 1000) pb.tick(1 / 60);
+    expect(frames).toBeLessThan(Math.ceil(steps[0]!.duration * 0.55 / 1000 * 60) + 3); // just the linger
+    pb.tick(1 / 60);
+    expect(pb.index).toBe(1);
+    expect(reveal.revealA).toBe(1);              // drawn at once, not over 1.6 s
+    // the setting can change while the page is open
+    reduced = false;
+    pb.goTo(3);
+    pb.tick(1 / 60);
+    expect(reveal.zonesShown).toBeLessThan(1);
+  });
+});

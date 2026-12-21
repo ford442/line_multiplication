@@ -1,5 +1,6 @@
 // Canvas 2D fallback for the stick diagram. Mirrors the WebGPU look with strokes, arcs and shadow glow.
-import { COLOR_A, COLOR_B, cssColor, zoneColor } from '../geometry';
+import { COLOR_A, COLOR_B } from '../geometry';
+import { cssColor, zoneColor } from '../palette';
 import { focusRadius, REVEAL_SPAN, screenProjector, type StickModel, type StickScene } from './sticks';
 import type { Canvas2DSurface, ModelView } from './view';
 

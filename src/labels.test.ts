@@ -59,4 +59,30 @@ describe('labels', () => {
     expect(overlay.querySelector('.zone-badge')!.textContent).toBe('0Ones dots');
     expect(overlay.querySelectorAll('.show')).toHaveLength(0);
   });
+
+  it('rings and picks the partial product under the pointer once its place is counted', () => {
+    const overlay = document.createElement('div');
+    const labels = createLabels(overlay);
+    const geo = buildGeometry(47, 36);
+    labels.setGeometry(geo);
+    const rings = () => Array.from(overlay.querySelectorAll('.cluster-ring'));
+    expect(rings()).toHaveLength(4); // one per partial product with dots
+    const toScreen = (x: number, y: number) => ({ x: 400 + x * 40, y: 300 + y * 40 });
+    labels.project(geo, { ...scene, zonesShown: 1 }, toScreen);
+    const ones = geo.clusters.find(c => c.id === 'p0x0')!, hundreds = geo.clusters.find(c => c.id === 'p1x1')!;
+    const at = (c: { cx: number; cy: number }) => [400 + c.cx * 40, 300 + c.cy * 40] as const;
+    expect(labels.pick(...at(ones))).toBe('p0x0');
+    expect(labels.pick(...at(hundreds))).toBeNull(); // not counted yet
+    expect(labels.pick(5000, 5000)).toBeNull();
+    labels.project(geo, scene, toScreen);
+    expect(labels.pick(...at(hundreds))).toBe('p1x1');
+    labels.setLinked('p1x1');
+    labels.project(geo, scene, toScreen);
+    const linked = rings().filter(r => r.classList.contains('linked'));
+    expect(linked).toHaveLength(1);
+    expect(parseFloat((linked[0] as HTMLElement).style.left)).toBeCloseTo(at(hundreds)[0], 2);
+    expect(parseFloat((linked[0] as HTMLElement).style.width)).toBeGreaterThan(20);
+    labels.setLinked(null);
+    expect(rings().some(r => r.classList.contains('linked'))).toBe(false);
+  });
 });

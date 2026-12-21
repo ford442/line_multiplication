@@ -1,20 +1,87 @@
-// The sidebar's view switch. `body[data-view]` shows the `.sticks-only` or `.circle-only` elements.
-import type { ViewName } from './url-state';
+// The sidebar's view tabs and the optional side-by-side comparison. `body[data-shown]` lists the pictures on
+// screen (space separated); CSS shows each `.sticks-only`, `.area-only`, `.lattice-only`, `.circle-only`, `.grid-only`
+// (area or lattice) and `.problem-only` (anything but the circle) element accordingly. Switching changes
+// only what is shown: the problem, the lesson step and the device are untouched.
+import { isProblemView, PROBLEM_VIEWS, type ProblemView, type ViewName, VIEW_NAMES } from './url-state';
 
-export const createViewSwitch = (onChange: (view: ViewName) => void) => {
+/** Side by side needs room: below this width the comparison is ignored (and its control hidden by CSS). */
+export const WIDE_QUERY = '(min-width: 1280px)';
+
+export type ViewChange = { view: ViewName; compare: ProblemView | null };
+
+const PANES: Record<ViewName, string> = { sticks: 'pane-canvas', circle: 'pane-canvas', area: 'pane-area', lattice: 'pane-lattice' };
+
+export const createViewSwitch = (onChange: (change: ViewChange) => void) => {
   let view: ViewName = 'sticks';
-  const buttons: Record<ViewName, HTMLElement> = {
-    sticks: document.getElementById('view-sticks')!,
-    circle: document.getElementById('view-circle')!,
+  let compare: ProblemView | null = null;
+  const wide = matchMedia(WIDE_QUERY);
+  const tabs = Object.fromEntries(VIEW_NAMES.map(v => [v, document.getElementById(`view-${v}`)!])) as Record<ViewName, HTMLElement>;
+  const select = document.getElementById('compare-select') as HTMLSelectElement | null;
+  const stage = document.getElementById('stage');
+
+  /** The pictures on screen, primary first. */
+  const shown = (): ViewName[] => (view !== 'circle' && compare && wide.matches ? [view, compare] : [view]);
+
+  const render = () => {
+    const list = shown();
+    document.body.dataset.view = view;
+    document.body.dataset.shown = list.join(' ');
+    VIEW_NAMES.forEach(v => {
+      const on = v === view;
+      tabs[v].setAttribute('aria-selected', String(on));
+      tabs[v].tabIndex = on ? 0 : -1;
+    });
+    stage?.setAttribute('aria-labelledby', `view-${view}`);
+    new Set(Object.values(PANES)).forEach(id => document.getElementById(id)?.style.removeProperty('order'));
+    list.forEach((v, i) => { const pane = document.getElementById(PANES[v]); if (pane) pane.style.order = String(i); });
+    if (select) {
+      select.value = compare ?? '';
+      Array.from(select.options).forEach(o => { o.disabled = o.value === view; });
+    }
   };
+
+  const changed = () => { render(); onChange({ view, compare }); };
+
   const set = (v: ViewName) => {
     if (v === view) return;
+    if (compare === v) compare = view === 'circle' ? null : view; // picking the compared view swaps the two
     view = v;
-    document.body.dataset.view = v;
-    (Object.keys(buttons) as ViewName[]).forEach(k => buttons[k].setAttribute('aria-pressed', String(k === v)));
-    onChange(v);
+    changed();
   };
-  buttons.sticks.addEventListener('click', () => set('sticks'));
-  buttons.circle.addEventListener('click', () => set('circle'));
-  return { get current() { return view; }, set };
+  const setCompare = (c: ProblemView | null) => {
+    const next = c === view ? null : c;
+    if (next === compare) return;
+    compare = next;
+    changed();
+  };
+
+  VIEW_NAMES.forEach((v, i) => {
+    tabs[v].addEventListener('click', () => set(v));
+    tabs[v].addEventListener('keydown', e => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : e.key === 'Home' ? -i : e.key === 'End' ? VIEW_NAMES.length - 1 - i : 0;
+      if (!step) return;
+      e.preventDefault();
+      const target = VIEW_NAMES[(i + step + VIEW_NAMES.length) % VIEW_NAMES.length]!;
+      set(target);
+      tabs[target].focus();
+    });
+  });
+  select?.addEventListener('change', () => setCompare(isProblemView(select.value) ? select.value : null));
+  wide.addEventListener('change', changed);
+
+  render();
+  return {
+    get current() { return view; },
+    get compare() { return compare; },
+    /** What is on screen now (the circle never has a companion; narrow screens show one picture). */
+    get shown(): readonly ViewName[] { return shown(); },
+    has: (v: ViewName) => shown().includes(v),
+    set,
+    setCompare,
+    /** Apply a view from the URL without notifying (the app has not started yet). */
+    restore(v: ViewName, c: ProblemView | null) { view = v; compare = c === v ? null : c; render(); },
+    problemViews: PROBLEM_VIEWS,
+  };
 };
+
+export type ViewSwitch = ReturnType<typeof createViewSwitch>;

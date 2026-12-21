@@ -8,6 +8,8 @@ quads; Canvas 2D is the fallback. Preserve the lesson, controls and both
 rendering paths. The times-table circle is a second view, switched from the
 sidebar, on the same canvas, device and resize path. It never replaces or
 rebuilds the stick diagram, and switching views never recreates the device.
+The area model and the lattice are further pictures of the same product: SVG,
+no WebGPU, on the same reveal state and lesson timeline as the sticks.
 
 ## Language boundary
 
@@ -37,7 +39,11 @@ rebuilds the stick diagram, and switching views never recreates the device.
 
 - `src/main.ts` is wiring only: it connects the modules below and holds the
   frame function. Keep logic out of it. `src/app/view-switch.ts` is the view
-  switch (`body[data-view]` shows `.sticks-only` or `.circle-only` elements).
+  tabs and side-by-side comparison: `body[data-shown]` lists the pictures on
+  screen and shows `.sticks-only`, `.area-only`, `.lattice-only`,
+  `.circle-only`, `.grid-only` (area or lattice) and `.problem-only` (anything
+  but the circle) elements. The stage-wide furniture needs a `z-index` because
+  flex `order` reorders painting.
 - `src/app/stage.ts` owns the canvas: it tries WebGPU, falls back to Canvas 2D
   (swapping in a fresh canvas), sizes the backing store, and routes each view's
   calls to the active backend. `src/app/loop.ts` is the only
@@ -52,9 +58,27 @@ rebuilds the stick diagram, and switching views never recreates the device.
   `src/gpu/*-view.ts` for WebGPU and `src/views/*-canvas.ts` for Canvas 2D.
   Keep `render()` free of per-frame scans and array allocations; precompute in
   `setModel` (see `stickModel` in `src/views/sticks.ts`).
+- `src/partials.ts` is the one place digit-pair products (and the lattice's
+  diagonal strips) are derived; views, the table and the lesson read
+  `geo.partials`, `geo.clusters` and `geo.strips`, and never recompute them. A
+  partial product's id (`p{placeA}x{placeB}`) is what every view and the focus
+  channel (`src/app/focus.ts`, applied by `src/app/linked.ts` to
+  `[data-pid]` / `[data-z]` elements) share.
+- `src/views/area.ts` and `lattice.ts` are pure layouts; `area-svg.ts` and
+  `lattice-svg.ts` build their SVG once per problem and write only changed
+  attributes per frame.
+- All lesson copy lives in `src/lessons/`: `schema.ts` (the typed `Catalog`
+  and `StepSpec`), `en.ts` (English), `index.ts` (active catalog). Logic files
+  hold no sentences. Build markup only with the `html` tag from
+  `src/safe-html.ts` (it escapes every interpolation) and assign it with
+  `setHtml`; never assign `innerHTML` elsewhere and never write `style="…"`:
+  colour with classes (`ca`, `cb`, `z0`–`z7`, `tint`) so the palette can change
+  under the text. A test enforces both.
+- Place-value colours come from `src/palette.ts` (and reach CSS as
+  `--zone-N`); the opt-in palette repacks the GPU dot buffer via `setModel`.
 - `src/geometry.ts`, `src/views/sticks.ts`, `src/app/playback.ts` and
   `src/circle.ts` are DOM- and GPU-independent. `src/lesson.ts` builds the
-  lesson; `src/labels.ts` projects overlays; `src/controls.ts` handles number
+  lesson timeline; `src/labels.ts` projects overlays; `src/controls.ts` handles number
   inputs, the equation and the circle panel; `src/app/` holds the quiz,
   camera input, lesson panel, circle mode and URL state. `src/math.ts`
   supplies projection math.

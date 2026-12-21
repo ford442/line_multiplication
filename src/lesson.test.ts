@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { buildGeometry } from './geometry';
-import { buildSteps, renderBreakdown } from './lesson';
+import { buildSteps, captionFor, renderBreakdown } from './lesson';
+
+const body = (geo: ReturnType<typeof buildGeometry>, i: number, view: 'sticks' | 'area' | 'lattice' = 'sticks') =>
+  captionFor(buildSteps(geo)[i]!, geo, view).body.value;
 
 describe('lesson', () => {
   it('reveals the line sets, counts zones in order, and reveals the answer', () => {
@@ -16,20 +19,20 @@ describe('lesson', () => {
         columns: z + 1,
         target: { zonesShown: z + 1, focusZone: z, showAnswer: false },
       });
-      expect(steps[3 + z]!.html).toContain(`${carry.count} dots`);
+      expect(body(geo, 3 + z)).toContain(`${carry.count} dots`);
     });
-    expect(steps[3]!.html).toContain('carry <b>2</b>');
-    expect(steps[4]!.html).toContain('Plus the carried');
-    expect(steps[4]!.html).toContain('2×5 = 10 and 5×2 = 10');
+    expect(body(geo, 3)).toContain('carry <b>2</b>');
+    expect(body(geo, 4)).toContain('Plus the carried');
+    expect(body(geo, 4)).toContain('2×5 = 10 and 5×2 = 10');
     expect(steps[steps.length - 1]!.target).toMatchObject({ zonesShown: 3, focusZone: -1, showAnswer: true });
-    expect(steps[steps.length - 1]!.html).toContain('25 × 25 = 625');
+    expect(body(geo, steps.length - 1)).toContain('25 × 25 = 625');
   });
 
   it('explains empty digits and singular dots', () => {
-    const steps = buildSteps(buildGeometry(10, 10));
-    expect(steps[1]!.html).toContain('empty gap');
-    expect(steps[3]!.html).toContain("there's a 0 digit");
-    expect(steps[5]!.html).toContain('1 dot');
+    const geo = buildGeometry(10, 10);
+    expect(body(geo, 1)).toContain('empty gap');
+    expect(body(geo, 3)).toContain("there's a 0 digit");
+    expect(body(geo, 5)).toContain('1 dot');
   });
 
   it('renders highest place first and masks unrevealed digits', () => {

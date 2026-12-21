@@ -37,7 +37,34 @@
   panel are separate modules. No per-frame scans or array allocations in
   `render()`; uniform layouts are tested against the WGSL.
 
+## Shipped: multiple representations
+
+- [x] `src/partials.ts`: one view-independent partial-product model (digit
+  pair, place value, count, id). Tests: partials sum to `a * b`; lattice
+  diagonal products equal the `computeCarries` input; lattice strips read the
+  same answer.
+- [x] Typed lesson schema (`StepSpec` + a `Catalog` of template functions)
+  with English content in `src/lessons/`. Captions differ per picture, the
+  step list does not. Markup is built only with the escaping `html` tag.
+- [x] Area-model and lattice views (SVG) on the same reveal state as the
+  sticks: one timeline, no second one.
+- [x] `focusCluster` channel: hover or focus a partial product anywhere and it
+  lights up in every visible picture, the table's "Made of" row and the live
+  "why" formula. Cells are focusable with spoken `aria-label`s.
+- [x] View tabs, `?view=sticks|area|lattice|circle`, and a side-by-side
+  `?compare=` layout on wide screens.
+- [x] Accessibility: screen-reader tables, opt-in Okabe–Ito palette,
+  `prefers-reduced-motion` for step timing and confetti.
+
 ## Future
+
+- [ ] Browser e2e (`verify_*.py`) does not yet cover the area and lattice
+  views, compare mode or the palette; these are covered by unit tests and a
+  manual Playwright pass only.
+- [ ] Dots in the WebGPU and Canvas 2D stick views are distinguished by colour
+  only (the palette helps; a shape or pattern cue would help more). The
+  cluster ring is DOM, so it is not available to keyboard users in the sticks
+  picture; the table chips, formula and grid cells are.
 
 - [ ] Strokes are 1px on purpose, so 10,000 segments stay one draw call. If
   they prove too faint on high-DPI displays, revisit thicker or antialiased

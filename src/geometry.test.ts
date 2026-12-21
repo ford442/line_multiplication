@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildGeometry, computeCarries, DIGIT_SPACING, LINE_SPACING } from './geometry';
-import { buildSteps, renderBreakdown } from './lesson';
+import { buildSteps, captionFor, renderBreakdown } from './lesson';
 
 describe('line multiplication geometry', () => {
   it.each([
@@ -34,9 +34,10 @@ describe('line multiplication geometry', () => {
       [25, 0, 25, 5, 2], [20, 2, 22, 2, 2], [4, 2, 6, 6, 0],
     ]);
     const steps = buildSteps(g);
-    expect(steps[3]!.html).toContain('carry <b>2</b>');
-    expect(steps[4]!.html).toContain('<b>22</b>');
-    expect(steps[steps.length - 1]!.html).toContain('JavaScript check: 625');
+    const html = (i: number) => captionFor(steps[i]!, g, 'sticks').body.value;
+    expect(html(3)).toContain('carry <b>2</b>');
+    expect(html(4)).toContain('<b>22</b>');
+    expect(html(steps.length - 1)).toContain('JavaScript check: 625');
     expect(renderBreakdown(g, g.zones.length, false)).toContain('>20</td>');
   });
 

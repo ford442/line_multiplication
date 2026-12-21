@@ -1,4 +1,6 @@
-import { COLOR_A, COLOR_B, cssColor, type Geometry } from './geometry';
+import type { Geometry } from './geometry';
+import { text } from './lessons';
+import { setHtml } from './safe-html';
 import { type CircleState, clampMultiplier, clampPointCount, pointsToSlider, sliderToPoints } from './circle';
 
 export const createNumberControls = (
@@ -31,11 +33,7 @@ export const createNumberControls = (
       presets.forEach(btn => btn.classList.toggle('active', btn.dataset.p === `${a}x${b}`));
     },
     renderEquation(geo: Geometry, showAnswer: boolean) {
-      equation.innerHTML =
-        `<span style="color:${cssColor(COLOR_A)}">${geo.a}</span><span class="op">×</span>` +
-        `<span style="color:${cssColor(COLOR_B)}">${geo.b}</span><span class="op">=</span>` +
-        `<span class="ans ${showAnswer ? 'shown' : ''}">${showAnswer ? geo.answer.toLocaleString() : '?'}</span>` +
-        (showAnswer ? `<span class="answer-check">JS check: ${geo.product.toLocaleString()}</span>` : '');
+      setHtml(equation, text().equation(geo, showAnswer));
     },
   };
 };
@@ -80,11 +78,8 @@ export const createCircleControls = (
     if (document.activeElement !== mNum) mNum.value = fmtMultiplier(m);
     if (document.activeElement !== nNum) nNum.value = String(n);
     presets.forEach(b => b.classList.toggle('active', Math.abs(Number(b.dataset.m) - m) < 0.005));
-    const html =
-      `<span>i</span><span class="op">→</span>` +
-      `<span style="color:${cssColor(COLOR_A)}">i × ${fmtMultiplier(m)}</span>` +
-      `<span class="op">mod</span><span style="color:${cssColor(COLOR_B)}">${n.toLocaleString()}</span>`;
-    if (html !== shownHtml) readout.innerHTML = shownHtml = html; // animation calls show() every frame
+    const markup = text().circleReadout(fmtMultiplier(m), n.toLocaleString());
+    if (markup.value !== shownHtml) { shownHtml = markup.value; setHtml(readout, markup); } // animation calls show() every frame
   };
 
   const setMultiplier = (v: number) => { m = clampMultiplier(v); handlers.onMultiplier(m); show(); };
