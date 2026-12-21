@@ -1,7 +1,10 @@
 // Shareable URLs: `?a=47&b=36` for a problem (legacy `#47x36` still opens), `view=sticks|area|lattice|circle`
 // for the picture (sticks, the default, is left out), `compare=` for a second picture beside it, and `m=&n=`
-// for the times-table circle. Pure: each function takes and returns an href.
+// for the times-table circle. Other number modes add `mode=`: `?mode=base&radix=2&a=1011&b=110`,
+// `?mode=poly&a=2,3,1&b=1,4` (coefficients, highest power first), `?mode=big&a=3141…&b=2718…`.
+// Pure: each function takes and returns an href.
 import { clampMultiplier, clampPointCount, DEFAULT_MULTIPLIER, DEFAULT_POINTS } from '../circle';
+import { clampProblem, decimalProblem, EXAMPLES, formatDigits, isMode, parseOperand, type Problem } from '../convolution';
 
 export const PROBLEM_VIEWS = ['sticks', 'area', 'lattice'] as const;
 /** The pictures of one problem; they share the lesson and can sit side by side. */
@@ -12,11 +15,12 @@ export const VIEW_NAMES: readonly ViewName[] = [...PROBLEM_VIEWS, 'circle'];
 export const isViewName = (v: unknown): v is ViewName => VIEW_NAMES.includes(v as ViewName);
 export const isProblemView = (v: unknown): v is ProblemView => PROBLEM_VIEWS.includes(v as ProblemView);
 
-export const DEFAULT_PROBLEM: readonly [number, number] = [23, 12];
+export const DEFAULT_PROBLEM: Readonly<Problem> = EXAMPLES.decimal;
 const LEGACY_HASH = /^#(\d+)x(\d+)$/;
 
 export type UrlState = {
-  problem: [number, number];
+  /** Already within its mode's limits. */
+  problem: Problem;
   view: ViewName;
   /** A second picture shown beside `view` on wide screens; never with the circle. */
   compare: ProblemView | null;
@@ -28,10 +32,19 @@ export const readUrl = (href: string): UrlState => {
   const url = new URL(href);
   const p = url.searchParams;
   const legacy = url.hash.match(LEGACY_HASH);
-  const problem: [number, number] =
-    p.has('a') || p.has('b') ? [Number(p.get('a') ?? DEFAULT_PROBLEM[0]), Number(p.get('b') ?? DEFAULT_PROBLEM[1])]
-      : legacy ? [Number(legacy[1]), Number(legacy[2])]
-        : [DEFAULT_PROBLEM[0], DEFAULT_PROBLEM[1]];
+  const mode = p.get('mode');
+  let problem: Problem;
+  if (isMode(mode) && mode !== 'decimal') {
+    const radix = Number(p.get('radix') ?? EXAMPLES[mode].radix ?? 10);
+    const example = clampProblem({ ...EXAMPLES[mode], radix });
+    const read = (key: 'a' | 'b') => (p.has(key) ? parseOperand(p.get(key)!, mode, example.radix ?? 10) : null) ?? example[key];
+    problem = clampProblem({ mode, radix: example.radix, a: read('a'), b: read('b') });
+  } else {
+    const [a0, b0] = [Number(formatDigits(DEFAULT_PROBLEM.a)), Number(formatDigits(DEFAULT_PROBLEM.b))];
+    problem = p.has('a') || p.has('b') ? decimalProblem(Number(p.get('a') ?? a0), Number(p.get('b') ?? b0))
+      : legacy ? decimalProblem(Number(legacy[1]), Number(legacy[2]))
+        : decimalProblem(a0, b0);
+  }
   const asked = p.get('view');
   const view: ViewName = isViewName(asked) ? asked : 'sticks';
   const wanted = p.get('compare');
@@ -48,11 +61,17 @@ export const readUrl = (href: string): UrlState => {
   };
 };
 
+/** An operand in the URL: digits, or comma-separated coefficients (no characters that need escaping). */
+const operandParam = (digits: readonly number[], p: Problem) => (p.mode === 'poly' ? digits.join(',') : formatDigits(digits));
+
 /** Records the problem and drops a legacy `#AxB` hash, which would otherwise disagree with it. */
-export const withProblem = (href: string, a: number, b: number) => {
+export const withProblem = (href: string, p: Problem) => {
   const url = new URL(href);
-  url.searchParams.set('a', String(a));
-  url.searchParams.set('b', String(b));
+  const q = url.searchParams;
+  if (p.mode === 'decimal') q.delete('mode'); else q.set('mode', p.mode);
+  if (p.mode === 'base') q.set('radix', String(p.radix)); else q.delete('radix');
+  q.set('a', operandParam(p.a, p));
+  q.set('b', operandParam(p.b, p));
   if (LEGACY_HASH.test(url.hash)) url.hash = '';
   return url.href;
 };

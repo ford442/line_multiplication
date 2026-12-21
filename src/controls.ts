@@ -2,38 +2,112 @@ import type { Geometry } from './geometry';
 import { text } from './lessons';
 import { setHtml } from './safe-html';
 import { type CircleState, clampMultiplier, clampPointCount, pointsToSlider, sliderToPoints } from './circle';
+import {
+  clampProblem, clampRadix, decimalProblem, digitsOf, EXAMPLES, isMode, type Mode, operandText, parseOperand,
+  type Problem, sameProblem, valueOf,
+} from './convolution';
 
-export const createNumberControls = (
-  inputA: HTMLInputElement,
-  inputB: HTMLInputElement,
-  equation: HTMLElement,
-  onChange: (a: number, b: number) => void,
-  /** Problem presets: buttons with `data-p="AxB"`. Clicking one reports it; the matching one is highlighted. */
-  presets: readonly HTMLButtonElement[] = [],
-) => {
+/** Characters (operands and answer) past which the equation uses its smaller type: 9999 × 9999 = 99,980,001 is 18. */
+const LONG_EQUATION = 24;
+
+export type NumberControlElements = {
+  inputA: HTMLInputElement;
+  inputB: HTMLInputElement;
+  equation: HTMLElement;
+  /** Number mode and base pickers; without them the controls stay in decimal mode. */
+  mode?: HTMLSelectElement | null;
+  radix?: HTMLSelectElement | null;
+  /** What the boxes accept, and why an entry could not be read. */
+  hint?: HTMLElement | null;
+  error?: HTMLElement | null;
+  /**
+   * Problem presets. `data-p="AxB"` is a decimal problem; other modes use `data-mode`, `data-a`, `data-b` (and
+   * `data-radix`), written as the problem box takes them. Clicking one reports it; the matching one is highlighted.
+   */
+  presets?: readonly HTMLButtonElement[];
+};
+
+const presetProblem = (btn: HTMLButtonElement): Problem | null => {
+  const d = btn.dataset;
+  if (d.p) {
+    const [a, b] = d.p.split('x').map(Number);
+    return a && b ? decimalProblem(a, b) : null;
+  }
+  if (!isMode(d.mode)) return null;
+  const radix = Number(d.radix ?? 10);
+  const a = parseOperand(d.a ?? '', d.mode, radix), b = parseOperand(d.b ?? '', d.mode, radix);
+  return a && b ? clampProblem({ mode: d.mode, radix, a, b }) : null;
+};
+
+/**
+ * The same numbers in another mode, where they fit (23 × 12 becomes 10111 × 1100 in base 2); otherwise the
+ * mode's example. Polynomials have no value to carry over, so switching to or from them opens the example.
+ */
+export const convertProblem = (p: Problem, mode: Mode, radix: number): Problem => {
+  if (mode === 'poly' || p.radix === null) return mode === p.mode ? p : EXAMPLES[mode];
+  const target = mode === 'base' ? clampRadix(radix) : 10;
+  const a = digitsOf(valueOf(p.a, p.radix), target), b = digitsOf(valueOf(p.b, p.radix), target);
+  const next = clampProblem({ mode, radix: target, a, b });
+  return next.a.join() === a.join() && next.b.join() === b.join() ? next : clampProblem({ ...EXAMPLES[mode], radix: target });
+};
+
+/**
+ * The problem box: two operands, the number mode and base, presets, and the equation over the stage. It only
+ * reflects the problem it is given (`setValues`) and reports edits (`onChange`); the caller owns the problem.
+ */
+export const createNumberControls = (el: NumberControlElements, onChange: (p: Problem) => void) => {
+  const { inputA, inputB, equation, presets = [] } = el;
+  let current: Problem = EXAMPLES.decimal;
   let debounce = 0;
+  const showError = (message: string) => {
+    if (el.error) { el.error.textContent = message; el.error.hidden = !message; }
+    inputA.toggleAttribute('aria-invalid', !!message && !parseOperand(inputA.value, current.mode, current.radix ?? 10));
+    inputB.toggleAttribute('aria-invalid', !!message && !parseOperand(inputB.value, current.mode, current.radix ?? 10));
+  };
   const fromInputs = () => {
     clearTimeout(debounce);
     debounce = window.setTimeout(() => {
-      if (!inputA.value || !inputB.value || !Number.isFinite(inputA.valueAsNumber) || !Number.isFinite(inputB.valueAsNumber)) return;
-      onChange(inputA.valueAsNumber, inputB.valueAsNumber);
+      if (!inputA.value.trim() || !inputB.value.trim()) return; // still typing
+      const { mode } = current, radix = current.radix ?? 10;
+      const a = parseOperand(inputA.value, mode, radix), b = parseOperand(inputB.value, mode, radix);
+      if (!a || !b) { showError(text().invalidOperand(mode, radix)); return; }
+      showError('');
+      onChange(clampProblem({ mode, radix: current.radix, a, b }));
     }, 350);
   };
   inputA.addEventListener('input', fromInputs);
   inputB.addEventListener('input', fromInputs);
   presets.forEach(btn => btn.addEventListener('click', () => {
-    const [a, b] = (btn.dataset.p ?? '').split('x').map(Number);
-    if (a && b) onChange(a, b);
+    const p = presetProblem(btn);
+    if (p) onChange(p);
   }));
+  el.mode?.addEventListener('change', () => {
+    const mode = el.mode!.value;
+    if (isMode(mode)) onChange(convertProblem(current, mode, Number(el.radix?.value ?? 2)));
+  });
+  el.radix?.addEventListener('change', () => onChange(convertProblem(current, 'base', Number(el.radix!.value))));
 
   return {
-    setValues(a: number, b: number) {
+    setValues(p: Problem) {
       clearTimeout(debounce);
-      inputA.value = String(a); inputB.value = String(b);
-      presets.forEach(btn => btn.classList.toggle('active', btn.dataset.p === `${a}x${b}`));
+      current = p;
+      showError('');
+      inputA.value = operandText(p.a, p); inputB.value = operandText(p.b, p);
+      const numeric = p.mode === 'decimal' || p.mode === 'big';
+      [inputA, inputB].forEach(input => { input.inputMode = numeric ? 'numeric' : 'text'; });
+      if (el.mode) el.mode.value = p.mode;
+      if (el.radix && p.mode === 'base') el.radix.value = String(p.radix);
+      if (el.hint) el.hint.textContent = text().problemHint(p.mode, p.radix ?? 10);
+      document.body.dataset.mode = p.mode;
+      presets.forEach(btn => {
+        const q = presetProblem(btn);
+        btn.classList.toggle('active', !!q && sameProblem(p, q));
+      });
     },
     renderEquation(geo: Geometry, showAnswer: boolean) {
       setHtml(equation, text().equation(geo, showAnswer));
+      const chars = Array.from(equation.querySelectorAll('.ca, .cb, .ans'), e => e.textContent?.length ?? 0).reduce((n, c) => n + c, 0);
+      equation.classList.toggle('long', geo.radix === null || chars > LONG_EQUATION);
     },
   };
 };

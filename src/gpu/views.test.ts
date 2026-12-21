@@ -41,7 +41,7 @@ const fakeGpu = (width = 1000, height = 900) => {
     device: device as unknown as GPUDevice,
     context: { getCurrentTexture: () => ({ createView: () => ({}) }) } as unknown as GPUCanvasContext,
     canvas: { width, height, clientWidth: width / 2, clientHeight: height / 2 } as HTMLCanvasElement,
-    format: 'bgra8unorm', module: {} as GPUShaderModule, depthFormat: 'depth24plus',
+    format: 'bgra8unorm', module: {} as GPUShaderModule, depthFormat: 'depth24plus', timestamps: false,
     depthView: () => ({}) as GPUTextureView,
   };
   return { ctx, calls, labels, draws: () => calls.filter(c => c[0] === 'draw').map(c => c.slice(1)) };
@@ -61,13 +61,27 @@ describe('GPU stick view', () => {
     view.setModel(stickModel(geo));
     view.render(scene());
     const aCount = geo.lines.filter(l => l.set === 0).length;
-    expect(gpu.draws()).toEqual([[6], [6, aCount], [6, geo.lines.length - aCount, 0, aCount], [6, geo.dots.length]]);
+    expect(gpu.draws()).toEqual([[6], [6, aCount], [6, geo.lines.length - aCount, 0, aCount], [6, geo.dotCount]]);
 
     gpu.calls.length = 0;
     view.render(scene({ revealA: 0.5, revealB: 0, zonesShown: 1 }));
     const halfA = geo.lines.filter(l => l.set === 0 && l.order < 0.5 * 1.35).length;
-    const ones = geo.dots.filter(d => d.zone === 0).length;
+    const ones = geo.zones[0]!.count;
     expect(gpu.draws()).toEqual([[6], [6, halfA], [6, ones]]);
+  });
+
+  it('draws one patch per digit pair when the dots exceed the budget, and uploads no dot buffer', () => {
+    const gpu = fakeGpu();
+    const view = createGpuStickView();
+    const geo = buildGeometry('9'.repeat(200), '9'.repeat(200)); // 3.24M dots, 40,000 digit pairs
+    view.mount(gpu.ctx);
+    view.setModel(stickModel(geo));
+    view.render(scene({ zonesShown: 1 }));
+    const draws = gpu.draws();
+    expect(draws[draws.length - 1]).toEqual([6, geo.clusters.length]);
+    expect(geo.clusters.length).toBe(40_000);
+    const largest = Math.max(...gpu.calls.filter(c => c[0] === 'write').map(c => (c[1] as ArrayBuffer).byteLength));
+    expect(largest).toBeLessThan(geo.dotCount * 4); // patches only: 8 floats × 40,000
   });
 
   it('writes the scene into the uniform layout the shader expects', () => {

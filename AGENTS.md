@@ -3,7 +3,10 @@
 ## Project
 
 The app is a 3D stick-multiplication lesson: crossing digit bundles produce
-intersection dots grouped by place value. WebGPU renders thick line and dot
+intersection dots grouped by place value. The picture is a convolution, so the
+same lesson multiplies in bases 2–16, multiplies polynomials (no carrying) and
+multiplies numbers of up to 200 digits (`src/convolution.ts`: modes, limits,
+convolution, carrying, parsing, formatting). WebGPU renders thick line and dot
 quads; Canvas 2D is the fallback. Preserve the lesson, controls and both
 rendering paths. The times-table circle is a second view, switched from the
 sidebar, on the same canvas, device and resize path. It never replaces or
@@ -29,10 +32,17 @@ no WebGPU, on the same reveal state and lesson timeline as the sticks.
 - Constants marked `mirrored` in `src/shaders.wgsl` (margin, hue sweep, alpha
   law) are duplicated in `src/circle.ts` for the Canvas 2D fallback. Change
   both together.
-- Do not add C++ or WASM. Four-digit inputs yield at most 36 lines per number
-  and 36 × 36 intersections; this kernel is trivial in TypeScript compared
-  with drawing. Reconsider only if profiling shows the CPU kernel dominates;
-  prefer WGSL compute then, avoiding transfers back to JavaScript.
+- Do not add C++ or WASM. The geometry is closed form: lines at offsets `oa`
+  and `ob` meet at `(√½(oa+ob), √½(oa−ob))`, so it stores one cluster per digit
+  pair and no dots; `forEachDot`, `dotX`/`dotY` derive them and `intersect()`
+  is the test oracle. `plan.md` records the measurements (`?perf`,
+  `verify_perf.py`) behind keeping it on the CPU and when to revisit WGSL
+  compute (no readback). Keep per-problem work O(lines + digit pairs) and
+  per-frame work independent of the dot count.
+- Over `DOT_BUDGET` (`src/views/sticks.ts`) the stick views draw one patch per
+  digit pair instead of every dot (`vs_patches`, and quads on Canvas 2D).
+  Overlays, grid views, lesson steps and tables have their own caps; keep the
+  DOM small for long numbers.
 - Python is only for optional deployment and Playwright tooling, not the viewer.
 
 ## Layout and commands
@@ -59,7 +69,8 @@ no WebGPU, on the same reveal state and lesson timeline as the sticks.
   Keep `render()` free of per-frame scans and array allocations; precompute in
   `setModel` (see `stickModel` in `src/views/sticks.ts`).
 - `src/partials.ts` is the one place digit-pair products (and the lattice's
-  diagonal strips) are derived; views, the table and the lesson read
+  diagonal strips) are derived (`partialValue` gives a box's BigInt value on
+  demand); views, the table and the lesson read
   `geo.partials`, `geo.clusters` and `geo.strips`, and never recompute them. A
   partial product's id (`p{placeA}x{placeB}`) is what every view and the focus
   channel (`src/app/focus.ts`, applied by `src/app/linked.ts` to
@@ -75,12 +86,13 @@ no WebGPU, on the same reveal state and lesson timeline as the sticks.
   colour with classes (`ca`, `cb`, `z0`–`z7`, `tint`) so the palette can change
   under the text. A test enforces both.
 - Place-value colours come from `src/palette.ts` (and reach CSS as
-  `--zone-N`); the opt-in palette repacks the GPU dot buffer via `setModel`.
+  `--zone-N` and classes `z0`–`z15`; zones cycle every 16 via `zoneIndex`); the opt-in palette repacks the GPU dot buffer via `setModel`.
 - `src/geometry.ts`, `src/views/sticks.ts`, `src/app/playback.ts` and
   `src/circle.ts` are DOM- and GPU-independent. `src/lesson.ts` builds the
   lesson timeline; `src/labels.ts` projects overlays; `src/controls.ts` handles number
   inputs, the equation and the circle panel; `src/app/` holds the quiz,
-  camera input, lesson panel, circle mode and URL state. `src/math.ts`
+  camera input, lesson panel, circle mode, URL state, the drawing note and the
+  opt-in `?perf` timings (`perf.ts`; the GPU pass timer is `src/gpu/timer.ts`). `src/math.ts`
   supplies projection math.
 - `npm run dev` starts Vite, `npm test` runs Vitest, `npm run typecheck` checks
   TypeScript, and `npm run build` typechecks and bundles (not linting).

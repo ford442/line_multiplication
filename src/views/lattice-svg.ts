@@ -4,7 +4,9 @@
 import type { Geometry } from '../geometry';
 import { text } from '../lessons';
 import { CELL, latticeLayout } from './lattice';
-import { clamp01, type GridScene, numericAttr, stagger, svgEl, toggleAttr } from './grid';
+import { zoneIndex } from '../palette';
+import { clamp01, gridAvailable, type GridScene, numericAttr, stagger, svgEl, toggleAttr } from './grid';
+import { digitChar } from '../convolution';
 import type { ModelView } from './view';
 
 type Wr = ReturnType<typeof numericAttr>;
@@ -17,7 +19,7 @@ type Box = {
 type Label = { zone: number; opacity: Wr; sum: SVGTextElement; res: SVGTextElement; sumText: string; resText: string };
 type Head = { index: number; opacity: Wr };
 
-const tc = (zone: number) => Math.min(zone, 7);
+const tc = zoneIndex;
 
 export const createLatticeView = (host: SVGSVGElement): ModelView<Geometry, GridScene> => {
   let geo: Geometry | null = null;
@@ -30,17 +32,19 @@ export const createLatticeView = (host: SVGSVGElement): ModelView<Geometry, Grid
       geo = g;
       host.replaceChildren();
       caches.length = 0;
+      boxes = []; tops = []; rights = []; labels = [];
+      if (!gridAvailable(g, 'lattice')) { geo = null; return; } // the tab is disabled; nothing to build
       const L = latticeLayout(g);
       host.setAttribute('viewBox', `${L.view.x} ${L.view.y} ${L.view.w} ${L.view.h}`);
       host.setAttribute('aria-label', text().viewLabel('lattice', g));
 
       const heads = svgEl('g', { 'aria-hidden': 'true', class: 'lattice-heads' }, host);
       tops = L.top.map((t, index) => {
-        const el = svgEl('text', { class: 'head ca', x: t.x, y: t.y, 'text-anchor': 'middle', 'font-size': 52 }, heads, String(t.digit));
+        const el = svgEl('text', { class: 'head ca', x: t.x, y: t.y, 'text-anchor': 'middle', 'font-size': 52 }, heads, digitChar(t.digit));
         return { index, opacity: track(numericAttr(el, 'opacity')) };
       });
       rights = L.right.map((t, index) => {
-        const el = svgEl('text', { class: 'head cb', x: t.x, y: t.y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 52 }, heads, String(t.digit));
+        const el = svgEl('text', { class: 'head cb', x: t.x, y: t.y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 52 }, heads, digitChar(t.digit));
         return { index, opacity: track(numericAttr(el, 'opacity')) };
       });
 
@@ -50,15 +54,15 @@ export const createLatticeView = (host: SVGSVGElement): ModelView<Geometry, Grid
         const { x, y } = b;
         const grp = svgEl('g', {
           class: `lcell z${tc(b.zone)}`, 'data-pid': b.id, 'data-z': b.zone,
-          tabindex: 0, role: 'img', 'aria-label': text().partial.label(p),
+          tabindex: 0, role: 'img', 'aria-label': text().partial.label(p, g.radix),
         }, host);
         svgEl('rect', { class: 'box', x, y, width: CELL, height: CELL }, grp);
         const up = svgEl('polygon', { class: `tri up z${tc(b.zone + 1)}`, points: `${x},${y} ${x + CELL},${y} ${x},${y + CELL}` }, grp);
         const lo = svgEl('polygon', { class: 'tri lo', points: `${x + CELL},${y} ${x + CELL},${y + CELL} ${x},${y + CELL}` }, grp);
         svgEl('line', { class: 'diag', x1: x + CELL, y1: y, x2: x, y2: y + CELL }, grp);
         const digits = svgEl('g', { class: 'digits' }, grp);
-        svgEl('text', { class: `tens z${tc(b.zone + 1)}`, x: x + CELL * 0.27, y: y + CELL * 0.36, 'text-anchor': 'middle', 'font-size': 38 }, digits, String(b.tens));
-        svgEl('text', { class: 'ones', x: x + CELL * 0.73, y: y + CELL * 0.8, 'text-anchor': 'middle', 'font-size': 38 }, digits, String(b.ones));
+        svgEl('text', { class: `tens z${tc(b.zone + 1)}`, x: x + CELL * 0.27, y: y + CELL * 0.36, 'text-anchor': 'middle', 'font-size': 38 }, digits, digitChar(b.tens));
+        svgEl('text', { class: 'ones', x: x + CELL * 0.73, y: y + CELL * 0.8, 'text-anchor': 'middle', 'font-size': 38 }, digits, digitChar(b.ones));
         return {
           zone: b.zone, ia: b.ia, ib: b.ib,
           opacity: track(numericAttr(grp, 'opacity')), digits: track(numericAttr(digits, 'opacity')),
@@ -98,7 +102,7 @@ export const createLatticeView = (host: SVGSVGElement): ModelView<Geometry, Grid
         l.opacity(clamp01(s.zonesShown - Math.min(l.zone, lastZone - 1)));
         const strip = geo.strips[l.zone]!;
         const sumText = strip.carryIn && !s.hideAnswer ? `${strip.sum} +${strip.carryIn}` : String(strip.sum);
-        const resText = s.hideAnswer ? '' : `= ${strip.digit}`;
+        const resText = s.hideAnswer ? '' : `= ${digitChar(strip.digit)}`;
         if (sumText !== l.sumText) { l.sumText = sumText; l.sum.textContent = sumText; }
         if (resText !== l.resText) { l.resText = resText; l.res.textContent = resText; }
       }

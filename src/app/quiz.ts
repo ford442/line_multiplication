@@ -1,5 +1,6 @@
 // Quiz mode: a random problem with the answer hidden until the learner types it in.
 import type { Geometry } from '../geometry';
+import { clampProblem, decimalProblem, type Mode, type Problem } from '../convolution';
 import { text } from '../lessons';
 import { setHtml } from '../safe-html';
 
@@ -8,8 +9,21 @@ export const randomProblem = (rand: () => number = Math.random): [number, number
   return rand() < 0.7 ? [r(11, 99), r(11, 99)] : [r(101, 399), r(11, 99)];
 };
 
+/** A random problem in any mode, for the 🎲 button: the decimal quiz range, or a fair-sized one of the mode. */
+export const randomIn = (mode: Mode, radix: number, rand: () => number = Math.random): Problem => {
+  const r = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
+  /** `n` digits below `max + 1`, the first non-zero. */
+  const digits = (n: number, max: number) => Array.from({ length: n }, (_, i) => r(i ? 0 : 1, max));
+  switch (mode) {
+    case 'decimal': return decimalProblem(...randomProblem(rand));
+    case 'base': return clampProblem({ mode, radix, a: digits(r(3, 6), radix - 1), b: digits(r(2, 5), radix - 1) });
+    case 'poly': return clampProblem({ mode, radix: null, a: digits(r(2, 4), 6), b: digits(r(2, 3), 6) });
+    case 'big': return clampProblem({ mode, radix: 10, a: digits(r(60, 140), 9), b: digits(r(60, 140), 9) });
+  }
+};
+
 /** The lowest place value (zone) where `guess` differs from `answer`, clamped to the zones that exist. */
-export const firstWrongZone = (answer: number, guess: number, zoneCount: number) => {
+export const firstWrongZone = (answer: number | bigint, guess: number, zoneCount: number) => {
   const want = String(answer).split('').reverse();
   const got = String(Math.abs(guess)).split('').reverse();
   const bad = want.findIndex((d, k) => got[k] !== d);
@@ -57,7 +71,7 @@ export const createQuiz = (el: QuizElements, host: QuizHost) => {
     if (!el.input.value) return;
     const guess = Number(el.input.value);
     const geo = host.geo();
-    if (guess === geo.answer) {
+    if (Number.isSafeInteger(guess) && BigInt(guess) === geo.answer) {
       solved = true; streak++;
       el.feedback.textContent = text().quiz.correct(geo);
       el.feedback.className = 'quiz-feedback good';

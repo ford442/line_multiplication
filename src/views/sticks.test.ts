@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildGeometry, type Geometry } from '../geometry';
-import { cameraFor, countBelow, DEFAULT_ORBIT, dotsShown, focusRadius, linesShown, screenProjector, stickModel } from './sticks';
+import { buildGeometry, type Geometry, listDots } from '../geometry';
+import { cameraFor, countBelow, DEFAULT_ORBIT, dotKey, dotsShown, focusRadius, linesShown, screenProjector, stickModel } from './sticks';
 
 /** The per-frame scans the model replaces, as the renderer used to do them. */
 const naive = (g: Geometry, revealA: number, revealB: number, zonesShown: number) => {
@@ -10,12 +10,12 @@ const naive = (g: Geometry, revealA: number, revealB: number, zonesShown: number
     aCount,
     a: g.lines.slice(0, aCount).filter(l => l.order < revealA * 1.35).length,
     b: g.lines.slice(aCount).filter(l => l.order < revealB * 1.35).length,
-    dots: g.dots.filter(d => d.zone + d.order * 0.8 < zonesShown).length,
+    dots: listDots(g).filter(d => d.zone + d.order * 0.8 < zonesShown).length,
   };
 };
 
 const naiveFocusRadius = (g: Geometry, z: number) => {
-  const pts = g.dots.filter(d => d.zone === z);
+  const pts = listDots(g).filter(d => d.zone === z);
   const zi = g.zones[z];
   if (!zi || !pts.length) return 0.6;
   return Math.max(...pts.map(p => Math.hypot(p.x - zi.cx, p.y - zi.cy))) + 0.45;
@@ -41,9 +41,13 @@ describe('stick model', () => {
     for (let z = -1; z <= g.zones.length; z++) expect(focusRadius(m, z)).toBeCloseTo(naiveFocusRadius(g, z), 12);
   });
 
-  it('keeps dot keys strictly increasing, which the binary search relies on', () => {
-    const { dotKeys } = stickModel(buildGeometry(9876, 5432));
-    for (let i = 1; i < dotKeys.length; i++) expect(dotKeys[i]!).toBeGreaterThan(dotKeys[i - 1]!);
+  it('keeps dot keys strictly increasing in reveal order, which the binary search relies on', () => {
+    const g = buildGeometry(9876, 5432);
+    const keys = listDots(g).map(d => d.zone + d.order * 0.8);
+    for (let i = 1; i < keys.length; i++) expect(keys[i]!).toBeGreaterThan(keys[i - 1]!);
+    // The closed-form key of each zone's dots is the key the GPU and Canvas 2D compute from (zone, order).
+    let i = 0;
+    g.zones.forEach(z => { for (let k = 0; k < z.count; k++, i++) expect(dotKey(z.zone, k, z.count)).toBe(keys[i]); });
   });
 
   it('countBelow handles empty, all-below and all-above key sets', () => {

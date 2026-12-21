@@ -16,8 +16,8 @@ describe('seeded geometry sample', () => {
       left.forEach((da, i) => right.forEach((db, j) => { counts[i + j]! += da * db; }));
       const geo = buildGeometry(a, b);
       expect(geo.zones.map(zone => zone.count), `${a} × ${b}`).toEqual(counts);
-      expect(geo.dots.length, `${a} × ${b}`).toBe(counts.reduce((sum, n) => sum + n, 0));
-      expect(geo.answer, `${a} × ${b}`).toBe(a * b);
+      expect(geo.dotCount, `${a} × ${b}`).toBe(counts.reduce((sum, n) => sum + n, 0));
+      expect(geo.answer, `${a} × ${b}`).toBe(BigInt(a * b));
       expect(geo.digitsWritten.join(''), `${a} × ${b}`).toBe(String(a * b));
     }
   });

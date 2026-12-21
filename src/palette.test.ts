@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { activePalette, applyPalette, cssColor, PALETTES, setPalette, ZONE_COUNT, zoneColor } from './palette';
+import { activePalette, applyPalette, cssColor, PALETTES, setPalette, ZONE_COUNT, ZONE_CYCLE, zoneColor, zoneIndex } from './palette';
 import { createPaletteSetting } from './app/palette-setting';
 
 afterEach(() => { setPalette('default'); localStorage.clear(); });
@@ -17,13 +17,24 @@ describe('zone palettes', () => {
     expect(PALETTES.safe).toHaveLength(ZONE_COUNT);
   });
 
-  it('switches what zoneColor returns and clamps out-of-range places', () => {
+  it('switches what zoneColor returns and cycles places beyond the generated colours', () => {
     const before = zoneColor(0);
     setPalette('safe');
     expect(activePalette()).toBe('safe');
     expect(zoneColor(0)).not.toEqual(before);
-    expect(zoneColor(99)).toEqual(PALETTES.safe[ZONE_COUNT - 1]);
+    expect(zoneColor(ZONE_COUNT - 1)).toEqual(PALETTES.safe[ZONE_COUNT - 1]);
+    expect(zoneColor(ZONE_CYCLE + 3)).toEqual(zoneColor(3));
     expect(zoneColor(-3)).toEqual(PALETTES.safe[0]);
+    expect([zoneIndex(-1), zoneIndex(0), zoneIndex(15), zoneIndex(16), zoneIndex(398)]).toEqual([0, 0, 15, 0, 14]);
+  });
+
+  it.each(['default', 'safe'] as const)('generates %s colours past the hand-picked ones: distinct, readable, neighbours differ', name => {
+    setPalette(name);
+    const all = Array.from({ length: ZONE_CYCLE }, (_, z) => zoneColor(z));
+    expect(all.slice(0, ZONE_COUNT)).toEqual(PALETTES[name]);
+    expect(new Set(all.map(c => c.join())).size).toBe(ZONE_CYCLE);
+    all.forEach(c => { expect(lum(c)).toBeGreaterThan(0.1); c.forEach(v => { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }); });
+    for (let z = 1; z < 40; z++) expect(zoneColor(z)).not.toEqual(zoneColor(z - 1));
   });
 
   it('the safe palette is not hue-only: neighbouring places differ clearly in lightness or hue, all readable on dark', () => {
@@ -40,6 +51,7 @@ describe('zone palettes', () => {
     setPalette('safe');
     applyPalette(document.documentElement);
     expect(document.documentElement.style.getPropertyValue('--zone-0')).toBe(cssColor(PALETTES.safe[0]!));
+    expect(document.documentElement.style.getPropertyValue('--zone-15')).toBe(cssColor(zoneColor(15)));
     expect(document.documentElement.dataset.palette).toBe('safe');
   });
 });

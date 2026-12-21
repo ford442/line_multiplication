@@ -4,13 +4,16 @@
 import type { Geometry } from '../geometry';
 import { text } from '../lessons';
 import { areaLayout } from './area';
-import { clamp01, type GridScene, numericAttr, stagger, svgEl, toggleAttr } from './grid';
+import { partialValue } from '../partials';
+import { zoneIndex } from '../palette';
+import { clamp01, gridAvailable, type GridScene, numericAttr, stagger, svgEl, toggleAttr } from './grid';
+import { digitText, formatTerm } from '../convolution';
 import type { ModelView } from './view';
 
 const VIEW_W = 1000, VIEW_H = 600;
 const X0 = 170, Y0 = 120, W = 790, H = 400;
 const INSET = 3;
-const fmt = (n: number) => n.toLocaleString('en-US');
+const fmt = (n: bigint) => n.toLocaleString('en-US');
 
 type Cell = {
   zone: number; ia: number; ib: number;
@@ -34,6 +37,8 @@ export const createAreaView = (host: SVGSVGElement): ModelView<Geometry, GridSce
     setModel(geo) {
       host.replaceChildren();
       caches.length = 0;
+      cells = []; colHeads = []; rowHeads = [];
+      if (!gridAvailable(geo, 'area')) return; // the tab is disabled; nothing to build
       host.setAttribute('viewBox', `0 0 ${VIEW_W} ${VIEW_H}`);
       host.setAttribute('aria-label', text().viewLabel('area', geo));
       const layout = areaLayout(geo);
@@ -47,13 +52,13 @@ export const createAreaView = (host: SVGSVGElement): ModelView<Geometry, GridSce
       layout.cols.forEach(c => {
         const cx = X0 + (c.start + c.size / 2) * W;
         const els = header(heads, { x: cx, y: Y0 - 34, 'text-anchor': 'middle', class: 'head ca' },
-          { x: X0 + c.start * W + INSET, y: Y0 - 22, width: c.size * W - 2 * INSET, height: 6, rx: 3, class: 'bar ca' }, fmt(c.value), 'col-head');
+          { x: X0 + c.start * W + INSET, y: Y0 - 22, width: c.size * W - 2 * INSET, height: 6, rx: 3, class: 'bar ca' }, c.label, 'col-head');
         track(colHeads, c, els);
       });
       layout.rows.forEach(r => {
         const cy = Y0 + (r.start + r.size / 2) * H;
         const els = header(heads, { x: X0 - 34, y: cy, 'text-anchor': 'end', 'dominant-baseline': 'central', class: 'head cb' },
-          { x: X0 - 22, y: Y0 + r.start * H + INSET, width: 6, height: r.size * H - 2 * INSET, rx: 3, class: 'bar cb' }, fmt(r.value), 'row-head');
+          { x: X0 - 22, y: Y0 + r.start * H + INSET, width: 6, height: r.size * H - 2 * INSET, rx: 3, class: 'bar cb' }, r.label, 'row-head');
         track(rowHeads, r, els);
       });
 
@@ -63,16 +68,16 @@ export const createAreaView = (host: SVGSVGElement): ModelView<Geometry, GridSce
         const p = byId.get(c.id)!;
         const x = X0 + c.x * W + INSET, y = Y0 + c.y * H + INSET, w = c.w * W - 2 * INSET, h = c.h * H - 2 * INSET;
         const g = svgEl('g', {
-          class: `cell z${Math.min(c.zone, 7)}`, 'data-pid': c.id, 'data-z': c.zone,
-          tabindex: 0, role: 'img', 'aria-label': text().partial.label(p),
+          class: `cell z${zoneIndex(c.zone)}`, 'data-pid': c.id, 'data-z': c.zone,
+          tabindex: 0, role: 'img', 'aria-label': text().partial.label(p, geo.radix),
         }, host);
         svgEl('rect', { class: 'box', x, y, width: w, height: h, rx: 10 }, g);
         const fill = svgEl('g', { class: 'fill' }, g);
         svgEl('rect', { class: 'tintbg', x, y, width: w, height: h, rx: 10 }, fill);
         const eqSize = Math.min(Math.max(Math.min(w * 0.17, h * 0.2), 14), 34);
         const valSize = Math.min(Math.max(Math.min(w * 0.19, h * 0.32), 16), 52);
-        svgEl('text', { class: 'eq', x: x + w / 2, y: y + h / 2 - valSize * 0.45, 'text-anchor': 'middle', 'font-size': eqSize }, fill, `${p.da} × ${p.db}`);
-        svgEl('text', { class: 'val', x: x + w / 2, y: y + h / 2 + valSize * 0.75, 'text-anchor': 'middle', 'font-size': valSize }, fill, fmt(p.value));
+        svgEl('text', { class: 'eq', x: x + w / 2, y: y + h / 2 - valSize * 0.45, 'text-anchor': 'middle', 'font-size': eqSize }, fill, `${digitText(p.da, geo.radix)} × ${digitText(p.db, geo.radix)}`);
+        svgEl('text', { class: 'val', x: x + w / 2, y: y + h / 2 + valSize * 0.75, 'text-anchor': 'middle', 'font-size': valSize }, fill, geo.radix === null ? formatTerm(p.count, p.zone) : fmt(partialValue(p, geo.radix)));
         const cell: Cell = {
           zone: c.zone, ia: c.ia, ib: c.ib, group: g,
           opacity: numericAttr(g, 'opacity'), fill: numericAttr(fill, 'opacity'),

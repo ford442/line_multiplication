@@ -407,6 +407,59 @@ def verify_deep_links(browser, fallback):
     page.close()
 
 
+PI_100 = "3141592653589793238462643383279502884197169399375105820974944592307816406286208998628034825342117067"
+E_100 = "2718281828459045235360287471352662497757247093699959574966967627724076630353547594571382178525166427"
+
+
+def last_step(page):
+    page.locator("#lesson-progress button").last.click()
+    page.wait_for_function(
+        "document.querySelector('#equation .ans')?.classList.contains('shown')", timeout=10000
+    )
+
+
+def verify_modes(browser, fallback):
+    print("== Number modes: base, polynomial, big ==")
+    ready = (
+        "document.querySelector('#renderer-tag').textContent === '2D mode'"
+        if fallback
+        else "window.__e2eGpu?.devices > 0"
+    )
+    page = open_page(browser, "?mode=base&radix=2&a=1011&b=110", canvas=fallback)
+    page.wait_for_function(ready, timeout=15000)
+    last_step(page)
+    check(page.locator("#mode-select").input_value() == "base"
+          and page.locator("#radix-select").input_value() == "2", "base deep link selects base 2")
+    check(page.locator("#equation .ans").text_content() == "1000010₂", "1011₂ × 110₂ = 1000010₂")
+    assert_clean_page(page, "base mode")
+    page.close()
+
+    page = open_page(browser, "?mode=poly&a=2,3,1&b=1,4", canvas=fallback)
+    page.wait_for_function(ready, timeout=15000)
+    last_step(page)
+    check(page.locator("#equation .ans").text_content() == "2x³ + 11x² + 13x + 4",
+          "(2x² + 3x + 1)(x + 4) has coefficients 2, 11, 13, 4 with no carrying")
+    check(page.locator("#view-lattice").get_attribute("aria-disabled") == "true",
+          "polynomials disable the lattice tab")
+    assert_clean_page(page, "polynomial mode")
+    page.close()
+
+    page = open_page(browser, f"?mode=big&a={PI_100}&b={E_100}", canvas=fallback)
+    page.wait_for_function(ready, timeout=20000)
+    last_step(page)
+    caption = page.locator("#lesson-text").text_content().replace(",", "")
+    check(str(int(PI_100) * int(E_100)) in caption, "π₁₀₀ × e₁₀₀ matches Python's integer product")
+    check("✓" in page.locator("#equation .answer-check").text_content(), "big answer passes the BigInt check")
+    note = page.locator("#draw-note")
+    if fallback:
+        check(note.is_visible() and "WebGPU" in note.text_content(),
+              "Canvas 2D says it draws patches and points to WebGPU")
+    else:
+        check(not note.is_visible(), "WebGPU draws all 100-digit dots without a note")
+    assert_clean_page(page, "big mode")
+    page.close()
+
+
 def main():
     if not BASE_URL.endswith("/"):
         print("BASE_URL must end in /line-multiplication/ (including trailing slash)", file=sys.stderr)
@@ -429,6 +482,7 @@ def main():
                     if not fallback:
                         verify_device_losses(browser)
                     verify_deep_links(browser, fallback)
+                    verify_modes(browser, fallback)
                 except Exception as error:
                     failures.append(f"{renderer} lane exception: {error}")
                     print(f"FAIL {renderer} lane: {error}", file=sys.stderr)

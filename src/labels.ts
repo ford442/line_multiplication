@@ -1,4 +1,5 @@
-import type { Geometry } from './geometry';
+import { clusterCorners, type Geometry } from './geometry';
+import { zoneIndex } from './palette';
 import { text } from './lessons';
 import { setHtml } from './safe-html';
 import type { Reveal } from './app/playback';
@@ -6,6 +7,11 @@ import type { ToScreen } from './views/sticks';
 
 /** Padding around a cluster's projected extent, px: a lone dot still gets a ring you can hit. */
 const RING_PAD = 14;
+/**
+ * Overlay elements are DOM nodes repositioned every frame, so big pictures get none of a kind past these
+ * limits: the carry table and captions carry the counts instead. A 4 × 4-digit problem is far inside them.
+ */
+export const OVERLAY_LIMITS = { digitLabels: 48, badges: 40, rings: 400 } as const;
 
 type Ring = { el: HTMLElement; id: string; zone: number; cx: number; cy: number; radius: number; x: number; y: number; r: number; live: boolean };
 
@@ -17,30 +23,36 @@ export const createLabels = (overlay: HTMLElement) => {
 
   const setGeometry = (geo: Geometry) => {
     overlay.replaceChildren();
-    labels = geo.labels.map(l => {
+    labels = geo.labels.length > OVERLAY_LIMITS.digitLabels ? [] : geo.labels.map(l => {
       const el = document.createElement('div');
       el.className = `digit-label ${l.type === 'A' ? 'la' : 'lb'}`;
       el.textContent = l.text;
       overlay.appendChild(el);
       return { el, x: l.x, y: l.y };
     });
-    const all = geo.dots.length ? geo.dots : [{ x: 0, y: 0 }];
-    const gx = all.reduce((s, d) => s + d.x, 0) / all.length, gy = all.reduce((s, d) => s + d.y, 0) / all.length;
-    badges = geo.zones.map(k => {
+    // Centroid of all dots, from the clusters (each cluster's centre is its dots' mean).
+    let gx = 0, gy = 0;
+    geo.clusters.forEach(c => { gx += c.cx * c.count; gy += c.cy * c.count; });
+    if (geo.dotCount) { gx /= geo.dotCount; gy /= geo.dotCount; }
+    badges = geo.zones.length > OVERLAY_LIMITS.badges ? [] : geo.zones.map(k => {
       let dx = k.cx - gx, dy = k.cy - gy;
       const dl = Math.hypot(dx, dy);
       if (dl < 0.05) { dx = 0; dy = -1; } else { dx /= dl; dy /= dl; }
-      const r = Math.max(...geo.dots.filter(d => d.zone === k.zone)
-        .map(d => Math.abs((d.x - k.cx) * dx + (d.y - k.cy) * dy)), 0);
+      // How far the zone's dots reach along the badge direction: a linear extreme, so at a cluster corner.
+      let r = 0;
+      for (const c of geo.clusters) {
+        if (c.zone !== k.zone) continue;
+        for (const [x, y] of clusterCorners(c)) r = Math.max(r, Math.abs((x - k.cx) * dx + (y - k.cy) * dy));
+      }
       const el = document.createElement('div');
-      el.className = `zone-badge z${Math.min(k.zone, 7)}`;
+      el.className = `zone-badge z${zoneIndex(k.zone)}`;
       overlay.appendChild(el);
       return { el, z: k.zone, x: k.cx + dx * (r + 0.32), y: k.cy + dy * (r + 0.32) };
     });
     // One ring per partial product with dots: drawn when it is linked, and what the pointer hits.
-    rings = geo.clusters.map(c => {
+    rings = geo.clusters.length > OVERLAY_LIMITS.rings ? [] : geo.clusters.map(c => {
       const el = document.createElement('div');
-      el.className = `cluster-ring z${Math.min(c.zone, 7)}`;
+      el.className = `cluster-ring z${zoneIndex(c.zone)}`;
       overlay.appendChild(el);
       return { el, id: c.id, zone: c.zone, cx: c.cx, cy: c.cy, radius: c.radius, x: 0, y: 0, r: 0, live: false };
     });

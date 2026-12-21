@@ -6,7 +6,7 @@
     <title>Line Multiplication — multiply by drawing lines</title>
     <meta name="description" content="An animated, step-by-step lesson on the visual 'Japanese' line multiplication method." />
   </head>
-  <body data-view="sticks">
+  <body data-view="sticks" data-mode="decimal">
     <aside class="sidebar" aria-label="Controls and explanation">
       <header class="brand">
         <div class="brand-mark" aria-hidden="true">
@@ -37,27 +37,65 @@
       </label>
 
       <section class="panel try problem-only">
+        <div class="mode-row">
+          <label class="mode-pick">Multiply
+            <select id="mode-select">
+              <option value="decimal">whole numbers</option>
+              <option value="base">in another base</option>
+              <option value="poly">polynomials</option>
+              <option value="big">big numbers</option>
+            </select>
+          </label>
+          <label class="mode-pick base-only">base
+            <select id="radix-select">
+              <option value="2">2 (binary)</option><option value="3">3</option><option value="4">4</option>
+              <option value="5">5</option><option value="6">6</option><option value="7">7</option>
+              <option value="8">8 (octal)</option><option value="9">9</option><option value="10">10</option>
+              <option value="11">11</option><option value="12">12</option><option value="13">13</option>
+              <option value="14">14</option><option value="15">15</option><option value="16">16 (hex)</option>
+            </select>
+          </label>
+        </div>
         <div class="inputs">
           <label class="num num-a">
-            <span>First number</span>
-            <input type="number" id="num-a" min="1" max="9999" value="23" inputmode="numeric" />
+            <span>First <span class="not-poly">number</span><span class="poly-only">polynomial</span></span>
+            <input type="text" id="num-a" value="23" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="problem-hint problem-error" />
           </label>
           <span class="times" aria-hidden="true">×</span>
           <label class="num num-b">
-            <span>Second number</span>
-            <input type="number" id="num-b" min="1" max="9999" value="12" inputmode="numeric" />
+            <span>Second <span class="not-poly">number</span><span class="poly-only">polynomial</span></span>
+            <input type="text" id="num-b" value="12" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="problem-hint problem-error" />
           </label>
         </div>
-        <div class="presets" role="group" aria-label="Example problems">
+        <p class="muted small problem-hint" id="problem-hint">Whole numbers from 1 to 9,999.</p>
+        <p class="problem-error" id="problem-error" role="alert" hidden></p>
+        <div class="presets problem-presets decimal-only" role="group" aria-label="Example problems">
           <button data-p="12x3">12 × 3</button>
           <button data-p="23x12">23 × 12</button>
           <button data-p="47x36" title="Has carries!">47 × 36 🔥</button>
           <button data-p="123x321">123 × 321</button>
           <button data-p="105x24" title="Contains a zero">105 × 24</button>
         </div>
+        <div class="presets problem-presets base-only" role="group" aria-label="Example problems in other bases">
+          <button data-mode="base" data-radix="2" data-a="1011" data-b="110">1011₂ × 110₂</button>
+          <button data-mode="base" data-radix="2" data-a="1111" data-b="1111" title="Carries pile up">1111₂ × 1111₂</button>
+          <button data-mode="base" data-radix="8" data-a="47" data-b="36">47₈ × 36₈</button>
+          <button data-mode="base" data-radix="16" data-a="FF" data-b="1A">FF₁₆ × 1A₁₆</button>
+        </div>
+        <div class="presets problem-presets poly-only" role="group" aria-label="Example polynomials">
+          <button data-mode="poly" data-a="2x^2+3x+1" data-b="x+4">(2x² + 3x + 1)(x + 4)</button>
+          <button data-mode="poly" data-a="x+1" data-b="x+1">(x + 1)²</button>
+          <button data-mode="poly" data-a="x^2+x+1" data-b="x+1" title="A 0 coefficient leaves a gap">(x² + x + 1)(x + 1)</button>
+          <button data-mode="poly" data-a="12x+11" data-b="3x+2" title="Coefficients above 9 still don't carry">(12x + 11)(3x + 2)</button>
+        </div>
+        <div class="presets problem-presets big-only" role="group" aria-label="Example big numbers">
+          <button data-mode="big" data-a="3141592653589793238462643383279502884197169399375105820974944592307816406286208998628034825342117067" data-b="2718281828459045235360287471352662497757247093699959574966967627724076630353547594571382178525166427" title="100 digits each">π × e, 100 digits</button>
+          <button data-mode="big" data-a="1606938044258990275541962092341162602522202993782792835301376" data-b="1606938044258990275541962092341162602522202993782792835301376" title="2²⁰⁰, 61 digits">2²⁰⁰ × 2²⁰⁰</button>
+          <button data-mode="big" data-a="99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999" data-b="99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999" title="The worst case: 3.24 million crossings">200 nines²</button>
+        </div>
         <div class="actions">
           <button id="btn-random" class="btn ghost">🎲 Random</button>
-          <button id="btn-quiz" class="btn accent" aria-pressed="false">🧠 Quiz me</button>
+          <button id="btn-quiz" class="btn accent" aria-pressed="false" title="Random whole-number problems">🧠 Quiz me</button>
         </div>
       </section>
 
@@ -145,6 +183,7 @@
         <div class="equation problem-only" id="equation" aria-live="polite"></div>
         <div class="equation circle-only" id="circle-readout"></div>
         <div class="renderer-tag" id="renderer-tag"></div>
+        <p class="draw-note sticks-only" id="draw-note" hidden></p>
       </div>
 
       <div class="quiz-card problem-only" id="quiz-card" hidden>
